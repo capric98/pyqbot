@@ -217,9 +217,14 @@ await client.groups.send_message(group_openid, "大家好")
 - **被动回复的期限**：单聊实测收到消息 55 分钟后仍能回复（接口页写的 5 分钟不对）。
 - Markdown 实际支持的语法比官方文档列的多（代码块、表格、LaTeX 等），HTML 标签不生效（`<img>` 也不会加载图片）；
   嵌套列表的子项缩进 2 个空格也有层次。
-- Markdown 里的图片写 `![说明 #宽px #高px](地址)`，流式消息里也能用。宽高必须写，并按原图的比例：不写时只显示
-  「[说明]」，写错会变形。平台抓不到图（地址打不开、境内访问不了的网站）时消息照发，客户端显示「图片加载失败」；
-  普通消息可以用 `pyqbot.Markdown(content=..., force_verify_image_resource=True)` 让它直接失败（40034141）。
+- **拼进 Markdown 的外来文字**（昵称、用户发来的话、转发的内容）先经 `pyqbot.escape_markdown()`，否则其中的 `*`、`#`
+  会被当成语法，形如 `[文字](目标)` 而目标不是网址的还会让整条消息被拒（40034006）。不要自己用反斜杠转义方括号、
+  圆括号：`\[…\]` 在手机上显示成块级公式，在 macOS 客户端上反斜杠原样显示；`\(…\)` 两端都是行内公式。
+  `escape_markdown()` 把方括号换成全角的「［］」，行首记号一律转义（QQ 把不带空格的 `#话题#` 也当成标题）。
+- Markdown 里的图片写 `![说明 #宽px #高px](地址)`，流式消息里也能用，夹在文字中间时显示在行内（可以当表情用）。
+  宽高必须写，并按原图的比例：不写时只显示「[说明]」，写错会变形。平台抓不到图（地址打不开、境内访问不了的网站）时
+  消息照发，客户端显示「图片加载失败」；普通消息可以用
+  `pyqbot.Markdown(content=..., force_verify_image_resource=True)` 让它直接失败（40034141）。
 - 卡片的 `pic_url` 用 `.ico` 会转存失败，用 jpg 等常见格式。
 
 **细节去哪看**
@@ -229,11 +234,13 @@ await client.groups.send_message(group_openid, "大家好")
 - `pyqbot.C2CMessage.reply`、`pyqbot.C2CMessage.send_typing`、`pyqbot.GroupMessage.reply`（`src/pyqbot/_models/message.py`）；
   `pyqbot.FriendAdd.reply` 等（`src/pyqbot/_models/notice.py`）。
 - `pyqbot.Markdown`、`pyqbot.Keyboard`、`pyqbot.Button`、`pyqbot.Card`（`src/pyqbot/_models/send.py`）。
+- `pyqbot.escape_markdown`（`src/pyqbot/_markdown.py`）。
 - [`design.md`](design.md)「请求层与接口分组」的「发消息」「被动回复」「其它消息操作」。
 - [`errata.md`](errata.md)「引用、带文字的富媒体与卡片」「键盘：单聊发送成功，`enter` 在群里只填进输入框」
   「键盘：同组的回调按钮要各带 `id`，同组的点过之后一直变灰，不分组的只是临时的」
   「Markdown：2 个空格的嵌套列表不会压平，代码块里的图片写法只在气泡被拆开后才成图」
-  「Markdown：实际支持的语法比文档多」「卡片：`pic_url` 用 .ico 时转存失败」「单聊被动回复的有效期：至少 55 分钟」
+  「Markdown：实际支持的语法比文档多」「Markdown 转义：反斜杠括号成了公式，行首记号比 CommonMark 宽松，网址里的反斜杠原样显示」
+  「卡片：`pic_url` 用 .ico 时转存失败」「单聊被动回复的有效期：至少 55 分钟」
   「正在输入与被动回复的次数」「Markdown 图片：不写宽高不显示，抓不到时显示「图片加载失败」，接口不报错」。
 
 ## 4. 上传富媒体

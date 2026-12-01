@@ -17,6 +17,7 @@ from ._errors import (
 from ._events.dispatcher import Handler
 from ._gateway.intents import Intents
 from ._gateway.status import GatewayState, GatewayStatus
+from ._markdown import escape_markdown
 from ._models.audio import (
     AudioFinish,
     AudioOffMic,
@@ -462,4 +463,5 @@ __all__ = [
     "SubscribeResult",
     "WhitelistUpdate",
     "__version__",
+    "escape_markdown",
 ]

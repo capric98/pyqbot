@@ -33,7 +33,7 @@
 
 ```text
 src/pyqbot/
-  _errors.py  _config.py  _redact.py  地基，互不依赖
+  _errors.py  _config.py  _redact.py  _markdown.py  地基，互不依赖
   _model.py       Model、RequestModel、Open*Enum、宽容解码 ← _redact
   _models/        数据模型与事件模型，按领域分文件 ← _model _gateway.intents
   _credentials.py access_token 的获取、缓存、刷新  ← _config _errors _model _redact
@@ -87,6 +87,7 @@ Webhook（未确认）：若做，是接到同一个分发器上的另一个事�
   - `msg_type` 由 SDK 推断：传了 `markdown` 为 2、`media` 为 7、`card` 为 8，否则为 0。调用方不接触 `msg_type`。
   - 发请求前抛 `ValueError` 的组合：什么内容都没有；`markdown`、`media`、`card` 传了不止一个；`markdown` 与 `content` 同传（接口页）；`keyboard` 不随 `markdown`（`msg-btn.md`）；`wakeup` 与 `reply_to` 同传。`content` 可以随 `media`、`card` 一起发（文档没禁止，见 `errata.md`）。
   - `markdown` 接受字符串（即 `{"content": ...}`）或 `Markdown`；`media` 是 `Media`（上传接口的响应模型，只发出 `file_info`）；`card` 是 `Card`（即 `card.content`，`type` 固定为 `tuwen`）。
+  - SDK 不改写 Markdown 正文。拼进正文的外来文字由调用方经 `escape_markdown()`（`_markdown.py`）转成普通文字：方括号换成全角而不用反斜杠，因为 `\[…\]`、`\(…\)` 在 QQ 里是公式（`errata.md`）。
   - `quote` 填 `message_reference.message_id`：接受引用索引字符串、`SentMessage`（取 `ext_info.ref_idx`）或同场景收到的消息（取 `msg_idx`，即 `message_scene.ext` 里的 `msg_idx`）；取不到时抛 `ValueError`。
   - 模型上的快捷方法（如 `message.reply()`）参数与 `send_message` 相同，只是固定了 `reply_to`。`C2CMessage.upload()`、`GroupMessage.upload()` 同理固定了上传目标，常见写法是 `await message.reply(media=await message.upload(path="cat.png"))`。
 - **被动回复**：`reply_to` 的类型是场景标记类（`users` 收 `C2CReplyTarget`，`groups` 收 `GroupReplyTarget`，见「事件」），所以把群聊的回复对象传给单聊接口时 pyright 报错。收到的消息填 `msg_id`（取 `id`），其余事件填 `event_id`（取 `event.event_id`，为 `None` 时抛 `ValueError`）。两种都由 `next_msg_seq()` 在这个对象上从 1 递增 `msg_seq`，发送失败也不回退，请求在本地被拒（`ValueError`）时不占用；调用方不用管。平台以 40054005（`msg_seq` 已被占用）拒绝时，`send_reply()` 换下一个重发，最多重发 10 次：超长的流式消息被平台拆成几条时，多出的每条各占一个 `msg_seq`，本地的计数不知道（`errata.md`）。这个错误码是明确的拒绝，重发不会造成重复；结果不明的失败不重发。
