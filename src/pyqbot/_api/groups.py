@@ -60,6 +60,8 @@ class Groups:
 
         不传 `reply_to` 是主动消息，受每日条数等限制；
         传入收到的群消息或可回复的事件则是被动回复，`msg_id` / `event_id` 与 `msg_seq` 由 SDK 填写。
+        群消息在收到后 60 分钟内可以回复，每条最多回复 5 次（机器人开发者是群主或管理员时 50 次），
+        私聊回复它的发送者（`client.users.send_message(..., reply_to=message)`）也算在内。
         群聊没有互动召回消息。
 
         对应官方接口 `POST /v2/groups/{group_openid}/messages`。
@@ -107,7 +109,8 @@ class Groups:
             message: 要撤回的消息：`send_message()` 的返回值、收到的群消息，或消息 ID。
 
         Raises:
-            APIError: 平台拒绝，例如已超过撤回时限（`err_code` 为 40064004）或没有权限。
+            APIError: 平台拒绝，例如已超过撤回时限（`err_code` 为 40064004）、没有权限，或消息已被其他成员
+                撤回（40064009）、已被本机器人撤回过（40064010）。
             NetworkError: 没有拿到平台的响应。
             ValueError: `group_openid` 或消息 ID 为空。
             RuntimeError: 客户端已关闭。
@@ -267,7 +270,7 @@ class Groups:
         对应官方接口 `GET /v2/groups/{group_openid}/members/{member_openid}`。
 
         Raises:
-            APIError: 平台拒绝，例如没有接口权限（40012010）。
+            APIError: 平台拒绝，例如没有接口权限（40012010），或群已解散、用户已注销（40011028）。
             NetworkError: 没有拿到平台的响应。
             ValueError: `group_openid` 或 `member_openid` 为空。
             RuntimeError: 客户端已关闭。
