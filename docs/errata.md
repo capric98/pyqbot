@@ -279,9 +279,9 @@
 
 ### 群管理：GET 的分页参数写在「请求体」，GET、DELETE 的示例带 `{}`
 
-- **位置**：`autogen/api/` 下 `v2_groups_group_openid_members.get.md`、`..._member_blacklist.get.md`、`..._join_request_list.get.md`、`v2_groups_join_approval_strategy.get.md` 的「请求体」表格；`..._restrict_chat_setting.get.md`、`v2_groups_join_approval_strategy.get.md`、`v2_groups_join_approval_strategy_strategy_id.delete.md` 的请求示例。
+- **位置**：`autogen/api/` 下 `v2_groups_group_openid_members.get.md`、`..._member_blacklist.get.md`、`..._join_request_list.get.md`、`..._announces.get.md`、`v2_groups_join_approval_strategy.get.md` 的「请求体」表格；`..._restrict_chat_setting.get.md`、`v2_groups_join_approval_strategy.get.md`、`v2_groups_join_approval_strategy_strategy_id.delete.md` 的请求示例。
 - **矛盾**：`cursor`、`limit` 列在 GET 的「请求体」里，成员列表的示例却写成查询串 `?cursor=`；禁言查询、策略列表的 GET 与策略删除的 DELETE 示例各带了一个 `{}` 请求体。
-- **当前做法**：`cursor`、`limit` 一律作为查询参数，GET 与 DELETE 不发请求体。翻页时 `limit` 取文档给的最大值（黑名单 100，入群申请与策略 50；成员列表没有 `limit`）。
+- **当前做法**：`cursor`、`limit` 一律作为查询参数，GET 与 DELETE 不发请求体。翻页时 `limit` 取文档给的最大值（黑名单 100，入群申请、策略与群公告 50；成员列表没有 `limit`）。群公告页的示例本身就是查询串。
 - **已知**：不带请求体的禁言查询、入群申请列表、策略列表的 GET 与策略删除的 DELETE 都成功（2026-11-16）。成员列表与黑名单报 40012010，翻页没测到。
 - **怎么测**：实测用例 `test_iter_members_and_get_member` 在超过 30 人的群里翻页，成员不重复、总数与群人数一致即确认 `cursor` 在查询串里生效；`test_get_mute_settings` 成功即确认 GET 不需要请求体。
 
@@ -289,7 +289,7 @@
 
 - **位置**：`autogen/api/v2_groups_group_openid_member_blacklist.post.md`。
 - **含糊**：只有不在群里的用户才能加入黑名单，但没说对在群里的用户 `add` 时，是放进响应的 `fail_openids` 还是整个请求报错；`op=del` 时 `fail_openids`「同义」也没说清。批量移出成员的响应同理：`add_to_member_blacklist_fail_openids` 是拉黑失败的成员，`remove_members_result` 只说「成功时返回 success」，没有逐个的移出结果，也没说失败时是什么。
-- **当前做法**：`fail_openids` 非空时 `add_to_blacklist()`、`remove_from_blacklist()` 抛 `PartialFailureError`（`failed_ids` 即它）；`remove_members()` 在拉黑失败清单非空时同样抛它，`remove_members_result` 是字符串但不是 `success` 时抛 `APIError`，缺失或 `null` 算没有报告。失败清单缺失或为 `null` 算没有失败，不是字符串列表时按「响应无法识别」抛 `APIError`，不退回空清单；`remove_members_result` 不是字符串也不是 `null` 时同样按「响应无法识别」处理。
+- **当前做法**：`fail_openids` 非空时 `add_to_blacklist()`、`remove_from_blacklist()` 抛 `PartialFailureError`（`failed_ids` 即它）；失败清单缺失或为 `null` 算没有失败，不是字符串列表时按「响应无法识别」抛 `APIError`，不退回空清单。`remove_members()` 在 `remove_members_result` 是字符串但不是 `success` 时抛 `APIError`，缺失或 `null` 算没有报告，不是字符串也不是 `null` 时按「响应无法识别」处理；它的拉黑选项已随文档删去，见「批量移出成员：拉黑选项从文档删去」。
 - **已知**（2026-11-16，机器人是管理员）：查黑名单仍报 40012010，用例第一步就停了，拉黑没有发出。移出成员报 40103011「操作失败, 机器人已经关闭操作权限」（文档没有这个错误码）；用户在群设置「机器人管理员权限设置」里打开「移除群成员」后，只移出、不拉黑又试了两次，仍是 40103011，请求体与文档一致。移出接口页写着「该能力正在内邀接入中」。
 - **已知**（2026-11-17，机器人加入白名单群、开通「移除群成员」之后）：只移出、不拉黑被接受，`remove_members()` 没有抛异常，即 `remove_members_result` 是 `success` 或没有给出，拉黑失败清单为空，用户确认该成员已不在群里；原始响应没有留存。查黑名单仍报 40012010，拉黑仍没有发出。
 - **怎么测**：开通黑名单接口后，再跑实测用例 `test_blacklist_add_only_works_for_users_outside_the_group` 与 `LIVE_REMOVE_BLACKLIST=1` 的 `test_remove_member_and_blacklist`。
@@ -385,6 +385,28 @@
 - **当前做法**：`list_threads()` 只取一次，返回 `ForumThreadList`，`finished` 反映 `is_finish`；不做成 `iter_*`。
 - **怎么测**：在论坛子频道发足够多的帖子，看 `is_finish` 何时为 0、响应里是否另有游标字段。
 
+### 群消息私聊回复：发送者的 `user_openid` 从哪来
+
+- **位置**：`autogen/api/v2_users_user_openid_messages.post.md` 页首与 `msg_id` 一行；`server-inter/message/overview.md`「被动消息」；`changelog.md` 20261117。
+- **含糊**：群消息的 `msg_id` 可以传给发送单聊消息接口，私聊回复群消息的发送者，要求 `user_openid` 是这条群消息的发送者、且是机器人的好友。但群消息事件里只有发送者的 `member_openid`（2026-12-14 版的 `GroupUser` 连原来标注「单聊场景使用」的 `user_openid` 也删了），没说怎么由它得到 `user_openid`，也没说 `member_openid` 能不能直接用。「与群内回复共用次数上限」也没说 `msg_seq` 是否共用。
+- **当前做法**：`client.users.send_message()` 的 `reply_to` 接受 `GroupMessage`，填它的 `msg_id`，`user_openid` 由调用方给。`msg_seq` 与在群里回复它共用同一个计数（同一个对象），不会重复；平台若各自去重，只是跳过了一些序号。
+- **怎么测**：测试用户（机器人的好友）在测试群 @机器人，分别用他单聊的 `user_openid`、群消息里的 `member_openid` 私聊回复，看哪个被接受、他是否收到。`msg_seq` 是否跨场景共用：同一条群消息先在群里回 1 次，再用一个 `id` 相同的新 `GroupMessage` 对象私聊回复，让它从 `msg_seq` 1 开始；SDK 遇到 40054005 会自动换号重发，所以要用 HTTP 响应钩子看第一次请求的结果，而不是看最后成没成功。
+
+### 群机器人状态与权限事件：与旧事件、授权互动的关系
+
+- **位置**：`autogen/event/group_bot_proactive_msg_change.md`、`group_bot_recv_scope_change.md`、`group_bot_permission_change.md`、`group_member_role_change.md`（2026-12-14 版新增）；`group_msg_reject.md`、`group_msg_receive.md`；`interaction_create.md`。
+- **含糊**：`GROUP_BOT_PROACTIVE_MSG_CHANGE` 与仍在文档里的 `GROUP_MSG_REJECT` / `GROUP_MSG_RECEIVE` 说的是同一件事，没说是替代还是都推；单聊的同类开关实测改推授权互动（见「单聊主动消息开关」）。`GROUP_MEMBER_ROLE_CHANGE` 的名字是群成员，说明却只提机器人自己。四个事件的示例都只有一个，变更前的值、空的权限清单是否会缺省也没说。
+- **当前做法**：四个事件各有模型与装饰器，与旧事件互不影响。变更后的值（`allow_proactive_msg`、`recv_msg_setting`、`member_role`、权限的 `changes`）与 `GroupMemberRoleChange.member_openid` 必填，变更前的值可缺省；权限项缺 `permission` 时只丢这一项。
+- **怎么测**：`test_group_notices` 期间在群设置里关闭再打开主动消息、改接收消息的范围、把机器人设为管理员再改它的权限、再取消管理员，看推了哪些事件、字段是否齐全。
+
+### 批量移出成员：拉黑选项从文档删去
+
+- **位置**：`autogen/api/v2_groups_group_openid_batch_remove_members.post.md`。
+- **变化**：2026-12-14 版删去了请求的 `add_to_member_blacklist`、响应的 `add_to_member_blacklist_fail_openids`，以及「该能力正在内邀接入中」和 11253；错误码改为 40103012（群主关闭了操作权限）与 40103011（管理端没打开「移除群成员」）。变更记录没有提。
+- **当前做法**：`remove_members()` 去掉 `add_to_blacklist`，只发 `member_openids`；平台仍给拉黑失败清单时忽略。要拉黑的，移出后再调用 `add_to_blacklist()`（只对已不在群里的用户有效）。
+- **已知**：2026-11-17 只移出、不拉黑（当时请求体带 `"add_to_member_blacklist": false`）被接受，见「群黑名单：在群里的用户怎么拉黑失败」。
+- **怎么测**：`test_remove_member_and_blacklist`（默认只移出；`LIVE_REMOVE_BLACKLIST=1` 时移出后拉黑）。
+
 ## 已确认
 
 以下都是 2026-11-16 用真实机器人实测的结果。
@@ -432,6 +454,7 @@
 
 - **位置**：`autogen/event/c2c_message_create.md`。
 - **结论**：与文档一致。`author.id` 与 `author.user_openid` 相同，是 32 位大写十六进制；`author` 里另有文档没提的 `avatar`。纯文本消息没有 `attachments` 等字段。消息 `id` 以 `ROBOT1.0_` 开头，`timestamp` 形如 `2026-11-16T11:55:42+08:00`。fixture：`gateway_c2c_message_create.json`。
+- **2026-12-14 版文档**：发送者改为 `C2CUser`，补上了 `avatar`，删去了 `union_user_account` 与群聊才有的字段；SDK 仍保留 `union_user_account`，免得旧数据丢字段。
 
 ### 发单聊消息：响应的字段与被动回复
 
@@ -508,6 +531,7 @@
   - 单聊里点回调按钮：`type` 11，`chat_type` 2（单聊），`data.type` 11；用 `d.id` 调 `PUT /interactions/{id}` 回应后，按钮不再转圈、文字变成 `visited_label`（`test_callback_button_interaction`）。
   - 切换资料卡的主动消息开关：`type` 18，没有 `chat_type` 和 `data.type`，`scene` 是 `"c2c"`，`data.resolved.authorize_data` 是 `{"opt_scene": "setting", "scope": "c2c_push"}`；另有文档没提的 `union_openid`（空串）。
   - `type` 20 没有见到。
+- **2026-12-14 版文档**：`type` 的说明只剩 11、12、13，删去了 14～20；实测见过 18，所以 `InteractionType` 仍保留全部取值。
 - **实现**：不变；`reply()` 没有 `chat_type` 时按 `scene` 判断场景。fixture：`gateway_interaction_authorize.json`。
 
 ### 单聊主动消息开关：不推 `C2C_MSG_REJECT` / `C2C_MSG_RECEIVE`
@@ -563,6 +587,7 @@
   - 外层 `id` 形如 `GROUP_AT_MESSAGE_CREATE:<小写字母与数字>`，`d.id` 是 `ROBOT1.0_` 开头的消息 ID；用 `msg_id`（`d.id`）被动回复被接受。
   - `message_type` 101 没有见到。
 - **实现**：发送者（`GroupMessageAuthor`）与被 @ 的成员（`GroupMessageMember`）都有 `member_nickname`；`content` 仍原样保留，docstring 写明开头的空格。`group_id` 不收录。fixture：`gateway_group_add_robot.json`、`gateway_group_at_message_create.json`（`auth_token` 已替换）。
+- **2026-12-14 版文档**：发送者改为 `GroupUser`，补上了 `avatar`、`member_nickname`，删去了 `user_openid`、`union_user_account`；消息、`GROUP_ADD_ROBOT` 等事件新增 `union_group_openid`（绑定了第三方应用才有）。
 
 ### 群管理：权限不足时的错误码，机器人状态的真实响应
 
@@ -736,13 +761,14 @@
   - 查单个成员与成员列表一样报 40012010。
   - `GROUP_MEMBER_ADD`、`GROUP_MEMBER_REMOVE` 有 `group_openid`、`member_openid`、`timestamp` 和文档没有的 `union_openid`（空串）；退群事件没有文档说的 `user_openid`。
   - `GROUP_DEL_ROBOT` 有 `group_openid`、`op_member_openid`、`timestamp`；拉回后的 `GROUP_ADD_ROBOT` 同前，用它回复成功。
-- **没有测**：群级主动消息开关的事件（`GROUP_MSG_REJECT` / `RECEIVE`，或 `type` 19 的授权互动）。
+- **没有测**：群级主动消息开关的事件（`GROUP_MSG_REJECT` / `RECEIVE`、`type` 19 的授权互动，或 2026-12 新增的 `GROUP_BOT_PROACTIVE_MSG_CHANGE`，见「群机器人状态与权限事件：与旧事件、授权互动的关系」）。
 - **实现**：`GroupMemberAdd`、`GroupMemberRemove` 补上 `union_openid`。fixture：`gateway_group_member_add.json`、`gateway_group_member_remove.json`。
 
 ### 单聊被动回复的有效期：至少 55 分钟
 
 - **位置**：`autogen/api/v2_users_user_openid_messages.post.md` 的 `msg_id` 一行写「5 分钟内有效」，同页页首与 `server-inter/message/overview.md` 的表格写单聊 60 分钟。
 - **结论**（`test_c2c_reply_after_10_and_55_minutes`）：收到单聊消息后断开网关，隔约 10 分钟、约 55 分钟各用它被动回复一次，都被接受，测试用户也都收到了。「5 分钟」不对，与 60 分钟的说法一致。
+- **2026-12-14 版文档**：`msg_id` 一行已改为 60 分钟，与实测一致；群聊的有效期也从 5 分钟改为 60 分钟（没有实测）。
 - **实现**：不变，SDK 不在本地判断是否过期。
 
 ### Markdown：实际支持的语法比文档多
@@ -800,6 +826,7 @@
   - `mentions` 里机器人那一项有文档没提的 `is_you: true`、`scope: "single"`，以及 `bot: true`、`member_nickname`。
   - QQ 表情在 `content` 里写作 `<faceType=3,faceId="427",ext="...">`，`ext` 是 base64 的 JSON（如 `{"text":"偷感"}`）。
 - **实现**：`GroupMessageMember` 补上 `is_you`、`scope`；`GroupMessage.mentions_me` 判断是否 @ 了本机器人（`GroupAtMessage` 上恒为真）；`on_group_at_message` 的 docstring 写明全量模式下收不到。表情原样保留在 `content` 里，不解析。fixture：`gateway_group_message_create_mention.json`。
+- **2026-12-14 版文档**：`mentions` 改为 `GroupMentionsUser`，补上了 `is_you`、`member_nickname` 与 `scope`（`all` 是 @全体成员，`single` 是 @ 某人），与实测一致；`scope` 改用枚举 `MentionScope`。
 
 ### 富媒体：图片、语音、视频格式比文档列的多
 

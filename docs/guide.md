@@ -142,6 +142,8 @@ async def welcome(event: pyqbot.FriendAdd) -> None:
   | 群成员加入、离开 | `on_group_member_add`、`on_group_member_remove` | 否 | |
   | 入群申请 | `on_group_join_request` | 否 | 机器人须是群管理员；事件上有 `approve()` / `decline()` |
   | 群打开、关闭主动消息 | `on_group_msg_receive`、`on_group_msg_reject` | 打开能 | |
+  | 群改机器人的主动消息开关、接收消息范围 | `on_group_bot_proactive_msg_change`、`on_group_bot_recv_scope_change` | 否 | 2026-12 新增，未实测；与上一行是否都推见 `errata.md` |
+  | 机器人被设为、取消管理员，管理员权限变了 | `on_group_member_role_change`、`on_group_bot_permission_change` | 否 | 2026-12 新增，未实测 |
   | 用户打开、关闭主动消息 | `on_c2c_msg_receive`、`on_c2c_msg_reject` | 打开能 | 实测不推，改推授权类互动，见第 6 节 |
   | 订阅消息授权变更 | `on_subscribe_message_status` | 否 | |
   | 互动 | `on_interaction` | 能 | 见第 6 节 |
@@ -160,13 +162,16 @@ async def welcome(event: pyqbot.FriendAdd) -> None:
   `pyqbot.Intents`（`src/pyqbot/_gateway/intents.py`）。
 - [`design.md`](design.md)「事件」（尤其「字段相同、事件名不同的消息」「单聊、群聊的通知类事件」）。
 - [`errata.md`](errata.md)「群：「获取群内全部消息」时 @ 消息只推全量事件」「群：机器人入群与 @ 消息」
-  「群：消息功能、通知事件与主动消息」「单聊主动消息开关：不推 `C2C_MSG_REJECT` / `C2C_MSG_RECEIVE`」。
+  「群：消息功能、通知事件与主动消息」「单聊主动消息开关：不推 `C2C_MSG_REJECT` / `C2C_MSG_RECEIVE`」
+  「群机器人状态与权限事件：与旧事件、授权互动的关系」。
 
 ## 3. 回复与主动发送
 
 事件对象上的 `reply()` 是被动回复：`msg_id`（收到的消息）或 `event_id`（其它可回复的事件）与 `msg_seq` 都由 SDK
 填写，同一个事件回复多次时 `msg_seq` 自动递增。不在处理函数里时，把事件传给 `send_message(..., reply_to=event)`
-效果相同；`reply_to` 的类型限定了场景，把群消息传给单聊接口时 pyright 会报错。
+效果相同；`reply_to` 的类型限定了场景，把群聊专属的事件（如 `GroupAddRobot`）传给单聊接口时 pyright 会报错。
+互动事件跨场景，类型上哪边都收，由平台判断；群消息也是例外：`client.users.send_message(user_openid, ...,
+reply_to=group_message)` 私聊回复它的发送者（见下）。
 
 ```python
 @bot.on_c2c_message
@@ -214,7 +219,14 @@ await client.groups.send_message(group_openid, "大家好")
   变灰，一直保持；同组而不带 `id` 时整条消息被拒（40011021）。不分组的按钮点过之后的样子只是临时的，下一条消息
   （谁发的都算）到来后就恢复成可以点的样子。二次确认（`ButtonModal`）的文字超过上限时整条消息也被拒。
 - **主动消息的前提**：群里要有主动消息权限，实测 `get_bot_state()` 的 `allow_proactive_msg` 为假时被拒（`err_code` 40034105）。
-- **被动回复的期限**：单聊实测收到消息 55 分钟后仍能回复（接口页写的 5 分钟不对）。
+  单聊可以先用 `client.users.get(user_openid)` 看用户的 `allow_proactive_msg`（要求是好友，否则 40184001）。
+- **被动回复的期限**：单聊、群聊都是收到后 60 分钟内（单聊实测 55 分钟后仍能回复）。文档写的次数上限是每条消息
+  单聊 4 次、群聊 5 次，机器人开发者（机器人账号的管理员）是群主或管理员时群聊 50 次。单聊实测一条流式回复被平台
+  拆成 6 条之后，又被动回复了 6 条普通消息，都被接受，可见能超过文档写的次数（`errata.md`「正在输入与被动回复的次数」）。
+  SDK 不在本地限制次数。
+- **私聊回复群消息**：群消息可以作为单聊 `send_message`、`send_typing` 的 `reply_to`，私聊回复它的发送者。要求对方是机器人的好友，
+  期限与次数按群消息算、与群里的回复共用，SDK 的 `msg_seq` 也在两处之间接着数。群消息里只有发送者的
+  `member_openid`，文档没说怎么拿到他单聊的 `user_openid`（`errata.md`），这个功能还没有实测。
 - Markdown 实际支持的语法比官方文档列的多（代码块、表格、LaTeX 等），HTML 标签不生效（`<img>` 也不会加载图片）；
   嵌套列表的子项缩进 2 个空格也有层次。
 - **拼进 Markdown 的外来文字**（昵称、用户发来的话、转发的内容）先经 `pyqbot.escape_markdown()`，否则其中的 `*`、`#`
@@ -229,7 +241,7 @@ await client.groups.send_message(group_openid, "大家好")
 
 **细节去哪看**
 
-- `client.users.send_message`、`send_typing`、`recall_message`（`Users`，`src/pyqbot/_api/users.py`）；
+- `client.users.send_message`、`send_typing`、`recall_message`、`get`（`Users`，`src/pyqbot/_api/users.py`）；
   `client.groups.send_message`、`recall_message`（`Groups`，`src/pyqbot/_api/groups.py`）。
 - `pyqbot.C2CMessage.reply`、`pyqbot.C2CMessage.send_typing`、`pyqbot.GroupMessage.reply`（`src/pyqbot/_models/message.py`）；
   `pyqbot.FriendAdd.reply` 等（`src/pyqbot/_models/notice.py`）。
@@ -240,7 +252,7 @@ await client.groups.send_message(group_openid, "大家好")
   「键盘：同组的回调按钮要各带 `id`，同组的点过之后一直变灰，不分组的只是临时的」
   「Markdown：2 个空格的嵌套列表不会压平，代码块里的图片写法只在气泡被拆开后才成图」
   「Markdown：实际支持的语法比文档多」「Markdown 转义：反斜杠括号成了公式，行首记号比 CommonMark 宽松，网址里的反斜杠原样显示」
-  「卡片：`pic_url` 用 .ico 时转存失败」「单聊被动回复的有效期：至少 55 分钟」
+  「卡片：`pic_url` 用 .ico 时转存失败」「单聊被动回复的有效期：至少 55 分钟」「群消息私聊回复：发送者的 `user_openid` 从哪来」
   「正在输入与被动回复的次数」「Markdown 图片：不写宽高不显示，抓不到时显示「图片加载失败」，接口不报错」。
 
 ## 4. 上传富媒体
@@ -399,12 +411,16 @@ async def review(event: pyqbot.GroupJoinRequest) -> None:
 | 能力 | 前提 | 方法 |
 | --- | --- | --- |
 | 群信息、机器人在群里的状态 | 普通成员即可 | `get`、`get_bot_state` |
+| 群公告与入群须知 | 文档说仅白名单机器人可用（未实测） | `iter_announcements` |
 | 禁言（查询、禁言、改期、解除） | 群管理员，否则 40011030 | `get_mute_settings`、`mute_members`、`update_member_mutes`、`unmute_members` |
 | 入群申请 | 群管理员，否则 40011030 | `iter_join_requests`、`approve_join_request`、`decline_join_request`，事件 `on_group_join_request` |
 | 撤回普通成员的消息 | 群管理员 | `recall_message`（传收到的 `GroupMessage`） |
 | 成员列表与查询、黑名单 | 内邀能力，是不是管理员都报 40012010 | `iter_members`、`get_member`、`iter_blacklist`、`add_to_blacklist`、`remove_from_blacklist` |
-| 移出成员 | 内邀能力；实测是管理员时报 40103011 | `remove_members` |
+| 移出成员 | 管理员，群主授权「移除群成员」（否则 40103012）并在管理端打开（否则 40103011）；实测是加入白名单群并开通权限后成功的 | `remove_members` |
 
+- 机器人当管理员时能用哪几项权限（移出成员、撤回他人消息、@全体成员）看 `get_bot_state()` 的 `admin_permissions`，
+  每项的 `group_authorized` 表示群主有没有授权；变化时推 `on_group_bot_permission_change`。
+- `remove_members()` 不能再同时拉黑（2026-12 的文档删去了这个选项）：要拉黑的，移出后再 `add_to_blacklist()`。
 - 时间参数（如禁言的 `until`）接受带时区的 `datetime` 或从现在起算的 `timedelta`；没有时区的 `datetime` 抛 `ValueError`。
 - 对已在禁言中的成员再 `mute_members()`，到期时间改为新的，等同 `update_member_mutes()`。
 - 批量参数接受单个字符串或可迭代对象，单次最多 20 个（超出由平台拒绝）。只有部分成功时抛 `PartialFailureError`，
@@ -419,7 +435,8 @@ async def review(event: pyqbot.GroupJoinRequest) -> None:
   `pyqbot.GroupJoinRequest.approve`、`decline`（`src/pyqbot/_models/notice.py`）；`pyqbot.GroupBotState` 等（`src/pyqbot/_models/group.py`）。
 - [`design.md`](design.md)「请求层与接口分组」的「群管理」「入群自动审批策略」「时间与批量参数」「分页接口」。
 - [`errata.md`](errata.md)「群管理：权限不足时的错误码，机器人状态的真实响应」「禁言：再次 `add` 等于 `update`，空串的 `del` 立即解除」
-  「入群申请 `GROUP_JOIN_REQUEST`：字段与审批」「撤回：管理员能撤回普通成员的消息」。
+  「入群申请 `GROUP_JOIN_REQUEST`：字段与审批」「撤回：管理员能撤回普通成员的消息」「批量移出成员：拉黑选项从文档删去」
+  「群机器人状态与权限事件：与旧事件、授权互动的关系」。
 
 ## 8. 菜单、面板与素材库
 
