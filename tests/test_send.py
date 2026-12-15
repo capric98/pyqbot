@@ -331,6 +331,38 @@ async def test_typing_also_moves_past_a_taken_msg_seq() -> None:
     assert [body["msg_seq"] for body in platform.bodies()] == [1, 2]
 
 
+async def test_a_group_message_can_be_replied_to_privately_sharing_its_msg_seq() -> None:
+    platform = Platform()
+    message = group_message()
+
+    async with client_for(platform) as client:
+        await client.groups.send_message("g", "群里回复", reply_to=message)
+        await client.users.send_typing("u", seconds=5, reply_to=message)
+        await client.users.send_message("u", "私聊回复", reply_to=message)
+        await client.groups.send_message("g", "再回群里", reply_to=message)
+
+    # 用群消息的 msg_id；私聊与群里的回复共用次数，所以 msg_seq 在两处之间连续递增。
+    typing = {"msg_type": 6, "input_notify": {"input_type": 1, "input_second": 5}}
+    assert platform.requests == [
+        (
+            "POST",
+            "/v2/groups/g/messages",
+            {"msg_type": 0, "content": "群里回复", "msg_id": "m", "msg_seq": 1},
+        ),
+        ("POST", "/v2/users/u/messages", typing | {"msg_id": "m", "msg_seq": 2}),
+        (
+            "POST",
+            "/v2/users/u/messages",
+            {"msg_type": 0, "content": "私聊回复", "msg_id": "m", "msg_seq": 3},
+        ),
+        (
+            "POST",
+            "/v2/groups/g/messages",
+            {"msg_type": 0, "content": "再回群里", "msg_id": "m", "msg_seq": 4},
+        ),
+    ]
+
+
 async def test_wakeup_marks_an_active_c2c_message() -> None:
     platform = Platform()
 
@@ -492,12 +524,15 @@ def test_buttons_can_be_built_field_by_field() -> None:
 
 
 async def wrong_scene_is_rejected_by_pyright(client: pyqbot.Client) -> None:
-    """不运行，只给 pyright 看：群聊的回复对象不能传给单聊接口，反之亦然。"""
+    """不运行，只给 pyright 看：群聊的回复对象不能传给单聊接口（群消息私聊回复除外），反之亦然。"""
     group = pyqbot.GroupAtMessage(
         id="m", group_openid="g", author=pyqbot.GroupMessageAuthor(member_openid="member")
     )
-    await client.users.send_message("u", "x", reply_to=group)  # pyright: ignore[reportArgumentType]
-    await client.users.send_typing("u", reply_to=group)  # pyright: ignore[reportArgumentType]
+    await client.users.send_message("u", "x", reply_to=group)  # 私聊回复群消息，接受
+    await client.users.send_typing("u", reply_to=group)  # 同上
+    joined = pyqbot.GroupMsgReceive(group_openid="g")
+    await client.users.send_message("u", "x", reply_to=joined)  # pyright: ignore[reportArgumentType]
+    client.users.stream_message("u", reply_to=group)  # pyright: ignore[reportArgumentType]
     await client.users.send_message("u", "x", quote=group)  # pyright: ignore[reportArgumentType]
     await client.groups.send_message("g", "x", reply_to=c2c())  # pyright: ignore[reportArgumentType]
     await client.groups.recall_message("g", c2c())  # pyright: ignore[reportArgumentType]

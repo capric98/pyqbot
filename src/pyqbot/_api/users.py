@@ -4,7 +4,7 @@ import os
 
 from .._http import HTTP, path_segment
 from .._models.event import C2CReplyTarget
-from .._models.message import C2CMessage, SentMessage
+from .._models.message import C2CMessage, GroupMessage, SentMessage
 from .._models.send import Card, Keyboard, Markdown, Media
 from .._models.stream import StreamContentType
 from .._models.upload import FileType
@@ -53,13 +53,15 @@ class Users:
         media: Media | None = None,
         card: Card | None = None,
         quote: str | SentMessage | C2CMessage | None = None,
-        reply_to: C2CReplyTarget | None = None,
+        reply_to: C2CReplyTarget | GroupMessage | None = None,
         wakeup: bool = False,
     ) -> SentMessage:
         """向用户发送一条消息，`msg_type` 由 SDK 按传了哪些内容推断。
 
         不传 `reply_to` 是主动消息，受每日条数等限制，用户也可以关闭接收；
         传入收到的单聊消息或可回复的事件则是被动回复，`msg_id` / `event_id` 与 `msg_seq` 由 SDK 填写。
+        传入收到的群消息是私聊回复它的发送者：他须是机器人的好友，`user_openid` 须是他的；
+        有效期与次数按群消息算，与在群里回复它共用次数。
 
         对应官方接口 `POST /v2/users/{user_openid}/messages`。
 
@@ -71,7 +73,9 @@ class Users:
             media: 上传好的图片、视频、语音或文件。
             card: 图文卡片。
             quote: 要引用的消息：发出的消息、收到的消息，或引用索引（`REFIDX_` 开头）。
-            reply_to: 被动回复的对象：收到的消息，或可以回复的事件（须是 `Bot` 分发来的，带事件 ID）。
+            reply_to: 被动回复的对象：收到的消息，或可以回复的事件（须是 `Bot` 分发来的，带事件 ID）；
+                也可以是收到的群消息，见上。群消息里只有发送者的 `member_openid`，文档没说怎么得到他的
+                `user_openid`（`docs/errata.md`）。
             wakeup: 作为互动召回消息发送（用户与机器人对话后 30 天内的几个周期里各可发一条）。
                 不能与 `reply_to` 同时使用。
 
@@ -104,7 +108,7 @@ class Users:
         user_openid: str,
         *,
         seconds: int = 60,
-        reply_to: C2CReplyTarget | None = None,
+        reply_to: C2CReplyTarget | GroupMessage | None = None,
     ) -> None:
         """让用户看到机器人「正在输入」，持续 `seconds` 秒或直到机器人发出消息。只有单聊支持。
 
@@ -115,7 +119,7 @@ class Users:
         Args:
             user_openid: 用户的 openid。
             seconds: 持续时间，1～60 秒。
-            reply_to: 被动回复的对象，同 `send_message()`。
+            reply_to: 被动回复的对象，同 `send_message()`，也可以是要私聊回复的群消息。
 
         Raises:
             APIError: 平台拒绝。
