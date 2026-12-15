@@ -2,7 +2,7 @@
 
 运行方式 `uv run --env-file .env pytest -m live --no-cov tests/live/test_live_bot.py`。
 
-- 只读的几项（`get_me`、分享链接、读菜单）直接运行。
+- 只读的几项（`get_me`、测试用户的信息、分享链接、读菜单）直接运行。
 - `LIVE_GLOBAL_CONFIG=1`：改菜单、增删面板。**会影响所有用户，须单独征得同意**。
 - `LIVE_GATEWAY=1`：流式回复，连一次网关，等测试用户发来一条单聊消息（`LIVE_WAIT_SECONDS` 秒）。
 
@@ -116,6 +116,18 @@ async def test_get_me(client: pyqbot.Client) -> None:
 
     note(client, f"机器人：{me.username}（id {me.id}）头像 {me.avatar}")
     assert me.id
+
+
+@pytest.mark.live
+async def test_get_user_info(client: pyqbot.Client, openid: str) -> None:
+    """只读。应看到：`bot.txt` 里的昵称、头像是测试用户的，「接收主动消息」与他资料卡里的开关一致。"""
+    info = await client.users.get(openid)
+
+    note(
+        client,
+        f"测试用户：{info.username} 头像 {info.avatar} 接收主动消息 {info.allow_proactive_msg}",
+    )
+    assert info.username is not None
 
 
 @pytest.mark.live

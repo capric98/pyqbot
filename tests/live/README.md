@@ -41,6 +41,7 @@ LIVE_GATEWAY=1 uv run --env-file .env pytest -m live --no-cov tests/live/test_li
 - `test_live.py::test_token_refresh_window`（`LIVE_TOKEN_WINDOW`）：看 `token_window.jsonl` 里何时换发、旧 token 是否还能用。
 - `test_live.py::test_gateway_accepts_group_member_intent`（`LIVE_GATEWAY`）：`report.txt` 里收到 READY，没有被关闭码拒绝。
 - `test_live_bot.py::test_get_me`：`bot.txt` 里的名字、头像是这个机器人的；原始响应里有没有 `share_url`、`welcome_msg`。
+- `test_live_bot.py::test_get_user_info`：`bot.txt` 里的昵称、头像是测试用户的，「接收主动消息」与他资料卡里的开关一致。
 - `test_live_bot.py::test_generate_share_link`：`bot.txt` 里有一条 https 链接。
 - `test_live_bot.py::test_get_menu`：`bot.txt` 里的按钮与测试账号单聊窗口的菜单一致。
 - `test_live_bot.py::test_raw_recorder_redacts_credentials_echoed_by_the_platform`：本地自检，不访问网络；没有 `live` 标记，随默认的 `uv run pytest` 运行，不在 `-m live` 里。
@@ -166,6 +167,6 @@ LIVE_GATEWAY=1 uv run --env-file .env pytest -m live --no-cov tests/live/test_li
 ## 结果在哪，怎么沉淀
 
 - 落盘的只有 `test_live.py`、`test_live_bot.py`、`test_live_events.py`，都在 `.cache/live/`（已被 git 忽略）。`test_live_groups.py` 与多片上传用例只把要核对的结果记进日志，要加 `--log-cli-level=WARNING` 才看得到；其余用例以测试用户在客户端看到的效果为准。
-- 落盘文件中，`report.txt`、`bot.txt`、`events.txt` 已脱敏、可以贴出来；`raw/` 去掉了凭证，但含 openid 与消息内容，只留在本机。
+- 落盘文件中，`report.txt`、`events.txt` 已脱敏、可以贴出来；`bot.txt` 去掉了凭证，但含 openid 与测试用户的昵称、头像，`raw/` 去掉了凭证，但含 openid 与消息内容，都只留在本机。
 - 与 `docs/errata.md`「待实测」相符或不符的结论，改写对应条目（写明实测日期与结论），必要时调整实现。
 - 能固定下来的真实响应，去掉凭证与 openid 后存进 `tests/fixtures/`，在 `tests/test_real_samples.py` 里加本地回归测试。

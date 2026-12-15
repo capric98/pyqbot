@@ -241,6 +241,7 @@ from ._models.send import (
 )
 from ._models.stream import SentStreamChunk
 from ._models.upload import FileType, MediaImage
+from ._models.user import UserInfo
 
 __version__ = version("pyqbot")
 
@@ -461,6 +462,7 @@ __all__ = [
     "SubscribeMessageStatus",
     "SubscribeOp",
     "SubscribeResult",
+    "UserInfo",
     "WhitelistUpdate",
     "__version__",
     "escape_markdown",

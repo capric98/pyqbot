@@ -8,6 +8,7 @@ from .._models.message import C2CMessage, SentMessage
 from .._models.send import Card, Keyboard, Markdown, Media
 from .._models.stream import StreamContentType
 from .._models.upload import FileType
+from .._models.user import UserInfo
 from .message import message_body, message_path, send_message, send_reply, typing_body
 from .stream import StreamMessage
 from .upload import upload_media
@@ -18,6 +19,29 @@ class Users:
 
     def __init__(self, http: HTTP) -> None:
         self._http = http
+
+    async def get(self, user_openid: str) -> UserInfo:
+        """获取用户的昵称、头像，以及他是否接收主动消息。
+
+        用户须是机器人的好友，否则平台拒绝（`err_code` 40184001）。
+
+        对应官方接口 `GET /v2/users/{user_openid}/info`。
+
+        Raises:
+            APIError: 平台拒绝，例如不是好友（40184001）。
+            NetworkError: 没有拿到平台的响应。
+            ValueError: `user_openid` 为空。
+            RuntimeError: 客户端已关闭。
+
+        Example:
+            ```python
+            info = await client.users.get(user_openid)
+            if info.allow_proactive_msg:
+                await client.users.send_message(user_openid, f"{info.username}，早上好")
+            ```
+        """
+        path = f"/v2/users/{path_segment(user_openid, 'user_openid')}/info"
+        return await self._http.request("GET", path, type_=UserInfo)
 
     async def send_message(
         self,
