@@ -1,6 +1,6 @@
 # QQ 机器人 API v2 官方文档快照
 
-来源：[QQ 机器人官方文档](https://bot.q.qq.com/wiki/develop/api-v2/)。抓取时间：2026-11-16T00:15:21+00:00（UTC）。共 192 页。
+来源：[QQ 机器人官方文档](https://bot.q.qq.com/wiki/develop/api-v2/)。抓取时间：2026-12-15T05:36:52+00:00（UTC）。共 198 页。
 
 本目录保存官网已部署页面的正文，保留原文、表格、代码示例和原始标题锚点；站内 API v2 链接已改为本地 Markdown 链接，正文图片直接使用官网提供的 URL，加载图片需要联网。官网内嵌且没有独立 URL 的图片改为查看官方原文的链接。
 
@@ -70,6 +70,7 @@ uv run --locked scripts/sync_qqbot_docs.py --offline
 - [生成分享链接](autogen/api/v2_generate_url_link.post.md) — `autogen/api/v2_generate_url_link.post.md`
 - [群聊分片上传完成](autogen/api/v2_groups_group_id_upload_part_finish.post.md) — `autogen/api/v2_groups_group_id_upload_part_finish.post.md`
 - [群聊富媒体预上传](autogen/api/v2_groups_group_id_upload_prepare.post.md) — `autogen/api/v2_groups_group_id_upload_prepare.post.md`
+- [查询群公告列表](autogen/api/v2_groups_group_openid_announces.get.md) — `autogen/api/v2_groups_group_openid_announces.get.md`
 - [入群申请审批](autogen/api/v2_groups_group_openid_approval_join_request_member_openid.post.md) — `autogen/api/v2_groups_group_openid_approval_join_request_member_openid.post.md`
 - [群成员批量移除](autogen/api/v2_groups_group_openid_batch_remove_members.post.md) — `autogen/api/v2_groups_group_openid_batch_remove_members.post.md`
 - [获取机器人群内状态](autogen/api/v2_groups_group_openid_bot_state.get.md) — `autogen/api/v2_groups_group_openid_bot_state.get.md`
@@ -101,6 +102,7 @@ uv run --locked scripts/sync_qqbot_docs.py --offline
 - [单聊分片上传完成](autogen/api/v2_users_user_id_upload_part_finish.post.md) — `autogen/api/v2_users_user_id_upload_part_finish.post.md`
 - [单聊富媒体预上传](autogen/api/v2_users_user_id_upload_prepare.post.md) — `autogen/api/v2_users_user_id_upload_prepare.post.md`
 - [单聊富媒体上传](autogen/api/v2_users_user_openid_files.post.md) — `autogen/api/v2_users_user_openid_files.post.md`
+- [获取用户基本信息](autogen/api/v2_users_user_openid_info.get.md) — `autogen/api/v2_users_user_openid_info.get.md`
 - [发送单聊消息](autogen/api/v2_users_user_openid_messages.post.md) — `autogen/api/v2_users_user_openid_messages.post.md`
 - [撤回单聊消息](autogen/api/v2_users_user_openid_messages_message_id.delete.md) — `autogen/api/v2_users_user_openid_messages_message_id.delete.md`
 - [流式发送单聊消息](autogen/api/v2_users_user_openid_stream_messages.post.md) — `autogen/api/v2_users_user_openid_stream_messages.post.md`
@@ -117,10 +119,14 @@ uv run --locked scripts/sync_qqbot_docs.py --offline
 - [用户删除好友](autogen/event/friend_del.md) — `autogen/event/friend_del.md`
 - [机器人加入群聊](autogen/event/group_add_robot.md) — `autogen/event/group_add_robot.md`
 - [群@机器人消息](autogen/event/group_at_message_create.md) — `autogen/event/group_at_message_create.md`
+- [机器人管理员权限变更](autogen/event/group_bot_permission_change.md) — `autogen/event/group_bot_permission_change.md`
+- [机器人主动消息开关变更](autogen/event/group_bot_proactive_msg_change.md) — `autogen/event/group_bot_proactive_msg_change.md`
+- [机器人接收消息范围变更](autogen/event/group_bot_recv_scope_change.md) — `autogen/event/group_bot_recv_scope_change.md`
 - [机器人退出群聊](autogen/event/group_del_robot.md) — `autogen/event/group_del_robot.md`
 - [用户申请加群事件](autogen/event/group_join_request.md) — `autogen/event/group_join_request.md`
 - [群成员加入](autogen/event/group_member_add.md) — `autogen/event/group_member_add.md`
 - [群成员退出](autogen/event/group_member_remove.md) — `autogen/event/group_member_remove.md`
+- [群成员角色变更](autogen/event/group_member_role_change.md) — `autogen/event/group_member_role_change.md`
 - [群消息（全量模式）](autogen/event/group_message_create.md) — `autogen/event/group_message_create.md`
 - [群聊消息接收开启](autogen/event/group_msg_receive.md) — `autogen/event/group_msg_receive.md`
 - [群聊消息接收关闭](autogen/event/group_msg_reject.md) — `autogen/event/group_msg_reject.md`
