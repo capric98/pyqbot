@@ -24,11 +24,15 @@ import pyqbot
 pytestmark = pytest.mark.live
 
 _logger = logging.getLogger("pyqbot.live")
+_clients: list[pyqbot.Client] = []
 
 
 def note(title: str, value: object) -> None:
-    """记下要人核对的结果：WARNING 级别，pytest 默认会显示。"""
-    _logger.warning("%s: %r", title, value)
+    """记下要人核对的结果：WARNING 级别，pytest 默认会显示。平台可能回显凭证，写日志前去掉。"""
+    text = repr(value)
+    for client in _clients:
+        text = client._redact_secrets(text)  # pyright: ignore[reportPrivateUsage]  实测复用 SDK 的脱敏
+    _logger.warning("%s: %s", title, text)
 
 
 def env(name: str, why: str) -> str:
@@ -53,7 +57,11 @@ def write_allowed(group: str) -> str:
 @pytest.fixture
 async def client(app_id: str, app_secret: str) -> AsyncGenerator[pyqbot.Client]:
     async with pyqbot.Client(app_id, app_secret) as client:
-        yield client
+        _clients.append(client)
+        try:
+            yield client
+        finally:
+            _clients.remove(client)
 
 
 # ---- 只读 ----

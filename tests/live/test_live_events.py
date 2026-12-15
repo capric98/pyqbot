@@ -6,7 +6,7 @@
 `LIVE_GATEWAY=1 uv run --env-file .env pytest -m live --no-cov tests/live/test_live_events.py::<用例> -s`。
 
 只处理 `TEST_USER_OPENID` 触发的事件，其他人的只记一笔。每条 Dispatch 的外层 `id` 与 `d.id`（如有）
-都记进日志与 `.cache/live/events.txt`（已被 git 忽略），不含 openid；原始的 `d` 另存进
+都记进日志与 `.cache/live/events.txt`（已被 git 忽略），不含 openid；原始的 `d` 去掉凭证后另存进
 `.cache/live/raw/`（含 openid，只留在本机）。
 """
 
@@ -76,6 +76,7 @@ def record_event_ids(bot: pyqbot.Bot, monkeypatch: pytest.MonkeyPatch) -> None:
         )
         RAW_DIR.mkdir(parents=True, exist_ok=True)
         raw = json.dumps(data, ensure_ascii=False, indent=2)
+        raw = client._redact_secrets(raw)  # pyright: ignore[reportPrivateUsage]  平台可能回显凭证
         (RAW_DIR / f"event_{payload.t}_{payload.s}.json").write_text(raw, encoding="utf-8")
         dispatch(payload, client)
 
