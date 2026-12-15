@@ -85,6 +85,8 @@ from ._models.forum import (
 )
 from ._models.group import (
     BlacklistedUser,
+    GroupAnnouncement,
+    GroupAnnouncementType,
     GroupBotState,
     GroupInfo,
     GroupMember,
@@ -357,6 +359,8 @@ __all__ = [
     "GatewayState",
     "GatewayStatus",
     "GroupAddRobot",
+    "GroupAnnouncement",
+    "GroupAnnouncementType",
     "GroupAtMessage",
     "GroupBotState",
     "GroupDelRobot",

@@ -11,6 +11,8 @@ from .._models.group import (
     BlacklistedUser,
     BlacklistPage,
     BlacklistResult,
+    GroupAnnouncement,
+    GroupAnnouncementPage,
     GroupBotState,
     GroupInfo,
     GroupMember,
@@ -31,6 +33,7 @@ from .params import rfc3339, str_list
 from .upload import upload_media
 
 # 文档给出的单页上限；取最大值，少发请求。
+_ANNOUNCEMENT_PAGE_LIMIT = 50
 _BLACKLIST_PAGE_LIMIT = 100
 _JOIN_REQUEST_PAGE_LIMIT = 50
 
@@ -198,6 +201,35 @@ class Groups:
         """
         path = f"{_group_path(group_openid)}/bot_state"
         return await self._http.request("GET", path, type_=GroupBotState)
+
+    def iter_announcements(self, group_openid: str) -> AsyncIterator[GroupAnnouncement]:
+        """依次列出群公告，按发布时间从新到旧；有入群须知时它排在最前面。
+
+        仅白名单机器人可用，否则平台拒绝（文档写 `err_code` 11253）。
+
+        对应官方接口 `GET /v2/groups/{group_openid}/announces`。
+
+        Raises:
+            APIError: 平台拒绝，例如没有接口权限。
+            NetworkError: 没有拿到平台的响应。
+            ValueError: `group_openid` 为空。
+            RuntimeError: 客户端已关闭。
+
+        Example:
+            ```python
+            async for announcement in client.groups.iter_announcements(group_openid):
+                if announcement.pinned:
+                    print(announcement.content)
+            ```
+        """
+        path = f"{_group_path(group_openid)}/announces"
+
+        async def fetch(cursor: str | None) -> Page[GroupAnnouncement, str]:
+            params = {"limit": _ANNOUNCEMENT_PAGE_LIMIT} | ({"cursor": cursor} if cursor else {})
+            page = await self._http.request("GET", path, type_=GroupAnnouncementPage, params=params)
+            return Page(page.announces, page.next_cursor)
+
+        return paginate(fetch)
 
     def iter_members(self, group_openid: str) -> AsyncIterator[GroupMember]:
         """依次列出群成员。

@@ -4,7 +4,7 @@
 `test_live_events.py::test_group_add_robot` 取得），没有就 skip。多数接口是内邀能力或仅限白名单机器人（实测 `err_code` 40012010），
 禁言与入群申请要求机器人是群管理员（40011030）；不满足时用例以 `APIError` 失败，失败本身也是要记下的结论。
 
-只读用例（群信息、机器人状态、成员、黑名单、禁言状态、入群申请、策略列表）只要 `TEST_GROUP_OPENID`。
+只读用例（群信息、机器人状态、群公告、成员、黑名单、禁言状态、入群申请、策略列表）只要 `TEST_GROUP_OPENID`。
 会改动群或机器人配置的用例另要 `LIVE_GROUP_WRITE=1`，各自还要下面注明的环境变量。
 运行方式 `uv run --env-file .env pytest -m live --no-cov tests/live/test_live_groups.py`。
 确认 `docs/errata.md` 里与群管理有关的待实测项。
@@ -76,6 +76,21 @@ async def test_get_bot_state(client: pyqbot.Client, group: str) -> None:
 
     note("机器人状态", state)
     assert state.member_role is not None
+
+
+async def test_iter_announcements(client: pyqbot.Client, group: str) -> None:
+    """须用户提供测试群并单独同意；文档说仅白名单机器人可用。
+
+    应看到：条数、类型、置顶与发布时间与群里的公告一致，有入群须知时它排在最前。正文、发布人等平台给的文字
+    不记进日志。
+    """
+    announcements = [item async for item in client.groups.iter_announcements(group)]
+
+    summary = [
+        (item.type and item.type.name, item.pinned, item.publish_time, len(item.images))
+        for item in announcements
+    ]
+    note("群公告（类型、置顶、发布时间、图片数）", summary)
 
 
 async def test_iter_members_and_get_member(client: pyqbot.Client, group: str) -> None:

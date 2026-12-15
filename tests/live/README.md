@@ -146,6 +146,7 @@ LIVE_GATEWAY=1 uv run --env-file .env pytest -m live --no-cov tests/live/test_li
 
 - `test_live_groups.py::test_get_group`：群名、人数与客户端一致。
 - `test_live_groups.py::test_get_bot_state`：`member_role` 与机器人在群里的身份一致。
+- `test_live_groups.py::test_iter_announcements`：与群公告一致，入群须知排在最前（文档说仅白名单机器人可用）。
 - `test_live_groups.py::test_iter_members_and_get_member`：成员数与群人数一致（超过 30 人时说明翻页生效）。
 - `test_live_groups.py::test_iter_blacklist`：与群设置里的黑名单一致。
 - `test_live_groups.py::test_get_mute_settings`：全员禁言的模式与群设置一致。

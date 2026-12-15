@@ -66,6 +66,52 @@ class GroupBotState(Model):
     member_role: GroupMemberRole | None = None
 
 
+# ---- 群公告 ----
+
+
+class GroupAnnouncementType(OpenStrEnum):
+    """群公告的类型（`GroupAnnouncement.type`）。
+
+    Attributes:
+        ANNOUNCEMENT: 公告。
+        INSTRUCTION: 入群须知。
+    """
+
+    ANNOUNCEMENT = "announcement"
+    INSTRUCTION = "instruction"
+
+
+class GroupAnnouncement(Model):
+    """一条群公告或入群须知。
+
+    Attributes:
+        type: 公告还是入群须知。
+        content: 内容。
+        publish_time: 发布时间，带时区。
+        pinned: 是否置顶；入群须知恒为假。
+        publisher_openid: 发布人的 openid。
+        publisher_name: 发布人的昵称。
+        read_count: 已读人数；入群须知恒为 0。
+        images: 图片地址。
+    """
+
+    type: GroupAnnouncementType | None = None
+    content: str = ""
+    publish_time: datetime | None = None
+    pinned: bool | None = None
+    publisher_openid: str | None = None
+    publisher_name: str | None = None
+    read_count: int | None = None
+    images: tuple[str, ...] = ()
+
+
+class GroupAnnouncementPage(Model):
+    """群公告列表的一页。"""
+
+    announces: tuple[GroupAnnouncement, ...] = ()
+    next_cursor: str | None = None
+
+
 # ---- 成员与黑名单 ----
 
 

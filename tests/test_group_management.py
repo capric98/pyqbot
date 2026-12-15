@@ -114,6 +114,106 @@ async def test_get_bot_state_decodes_to_enums_and_datetimes() -> None:
     assert platform.requests() == [("GET", f"/v2/groups/{GROUP}/bot_state", {}, None)]
 
 
+# ---- 群公告 ----
+
+# 接口页的响应示例。
+INSTRUCTION: dict[str, object] = {
+    "content": "入群须知测试",
+    "publish_time": "2026-12-03T16:20:34+08:00",
+    "pinned": False,
+    "publisher_openid": "B5D2C8A1E4F6A2C8D0E2F4A6B8C0D2E4",
+    "publisher_name": "abcdef",
+    "read_count": 0,
+    "images": [],
+    "type": "instruction",
+}
+ANNOUNCEMENT: dict[str, object] = {
+    "content": "公告测试",
+    "publish_time": "2026-12-03T16:31:08+08:00",
+    "pinned": True,
+    "publisher_openid": "B5D2C8A1E4F6A2C8D0E2F4A6B8C0D2E4",
+    "publisher_name": "xxx",
+    "read_count": 2,
+    "images": [
+        "https://gdynamic.qpic.cn/gdynamic/fPbP01GTfeHw2iaJTNckH61SxZ3wMHCSKERzS5LjGRGw/628"
+    ],
+    "type": "announcement",
+}
+
+
+async def test_iter_announcements_decodes_the_documented_example() -> None:
+    platform = Platform({"announces": [INSTRUCTION, ANNOUNCEMENT], "next_cursor": ""})
+
+    async with client_for(platform) as client:
+        items = [item async for item in client.groups.iter_announcements(GROUP)]
+
+    assert items == [
+        pyqbot.GroupAnnouncement(
+            type=pyqbot.GroupAnnouncementType.INSTRUCTION,
+            content="入群须知测试",
+            publish_time=datetime(2026, 12, 3, 16, 20, 34, tzinfo=CST),
+            pinned=False,
+            publisher_openid="B5D2C8A1E4F6A2C8D0E2F4A6B8C0D2E4",
+            publisher_name="abcdef",
+            read_count=0,
+        ),
+        pyqbot.GroupAnnouncement(
+            type=pyqbot.GroupAnnouncementType.ANNOUNCEMENT,
+            content="公告测试",
+            publish_time=datetime(2026, 12, 3, 16, 31, 8, tzinfo=CST),
+            pinned=True,
+            publisher_openid="B5D2C8A1E4F6A2C8D0E2F4A6B8C0D2E4",
+            publisher_name="xxx",
+            read_count=2,
+            images=(
+                "https://gdynamic.qpic.cn/gdynamic/fPbP01GTfeHw2iaJTNckH61SxZ3wMHCSKERzS5LjGRGw/628",
+            ),
+        ),
+    ]
+    assert [type(item.type) for item in items] == [pyqbot.GroupAnnouncementType] * 2
+    assert items[1].to_dict() == ANNOUNCEMENT
+    # cursor 与 limit 放查询串，第一页不带 cursor；limit 取文档给的最大值。
+    assert platform.requests() == [("GET", f"/v2/groups/{GROUP}/announces", {"limit": "50"}, None)]
+
+
+async def test_iter_announcements_follows_the_cursor_and_tolerates_odd_items() -> None:
+    platform = Platform()
+    platform.respond = paged(
+        {
+            None: {"announces": [ANNOUNCEMENT, "not an object"], "next_cursor": "c1"},
+            "c1": {"announces": [{"type": "poll", "publish_time": 1, "content": None}]},
+        }
+    )
+
+    async with client_for(platform) as client:
+        items = [item async for item in client.groups.iter_announcements(GROUP)]
+
+    # 不是对象的条目只丢它自己；未知的类型保留原值，类型不符的可选字段退回默认值。
+    assert [item.content for item in items] == ["公告测试", ""]
+    unknown = items[1].type
+    assert isinstance(unknown, pyqbot.GroupAnnouncementType)
+    assert (unknown.name, unknown.value) == ("UNKNOWN", "poll")
+    assert items[1].publish_time is None
+    path = f"/v2/groups/{GROUP}/announces"
+    assert platform.requests() == [
+        ("GET", path, {"limit": "50"}, None),
+        ("GET", path, {"limit": "50", "cursor": "c1"}, None),
+    ]
+
+
+async def test_iter_announcements_without_permission_raises_the_platform_error() -> None:
+    platform = Platform()
+    platform.respond = lambda request: httpx2.Response(
+        403, json={"code": 11253, "message": "应用无接口访问权限"}
+    )
+
+    async with client_for(platform) as client:
+        with pytest.raises(pyqbot.APIError) as caught:
+            _ = [item async for item in client.groups.iter_announcements(GROUP)]
+
+    assert caught.value.err_code == 11253
+
+
 async def test_unknown_values_and_bad_optional_fields_do_not_fail() -> None:
     platform = Platform({"recv_msg_setting": "everything", "joined_at": 123, "extra": 1})
 
