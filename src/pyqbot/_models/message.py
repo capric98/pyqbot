@@ -78,8 +78,20 @@ class GroupMemberRole(OpenStrEnum):
     OWNER = "owner"
 
 
+class MentionScope(OpenStrEnum):
+    """群消息里一次 @ 的范围（`GroupMessageMember.scope`）。
+
+    Attributes:
+        ALL: @全体成员。
+        SINGLE: @ 某一个成员。
+    """
+
+    ALL = "all"
+    SINGLE = "single"
+
+
 class _UserBase(Model):
-    # 文档的 User 结构里各场景共有的部分；avatar 文档没写，见 docs/errata.md。
+    # 各场景发送者共有的字段；union_user_account 已从文档删去，保留以兼容（docs/errata.md）。
     id: str | None = None
     username: str | None = None
     bot: bool | None = None
@@ -94,8 +106,9 @@ class C2CUser(_UserBase):
     Attributes:
         user_openid: 用户的 openid，主动给他发消息时传给 `client.users.send_message()`。
         username: 昵称，可能为空串。
+        avatar: 头像地址。
         bot: 是否为机器人。
-        union_openid: 跨应用统一的 openid，可能为空串。
+        union_openid: 跨应用统一的 openid，机器人绑定了第三方应用时才有效；没绑定时可能缺省或为空串。
     """
 
     user_openid: str
@@ -107,9 +120,11 @@ class GroupMessageAuthor(_UserBase):
     Attributes:
         member_openid: 发送者在群里的 openid，与单聊的 `user_openid` 不是同一套取值。
         member_role: 群内角色。
-        member_nickname: 群昵称（群名片）；文档没有列出，实测有。
+        member_nickname: 群昵称（群名片）。
         username: QQ 昵称，可能为空串。
+        avatar: 头像地址。
         bot: 是否为机器人。
+        union_openid: 跨应用统一的 openid，机器人绑定了第三方应用时才有效；没绑定时可能缺省或为空串。
     """
 
     member_openid: str
@@ -123,18 +138,18 @@ class GroupMessageMember(_UserBase):
     Attributes:
         member_openid: 群成员的 openid，与单聊的 `user_openid` 不是同一套取值。
         member_role: 群内角色。
-        member_nickname: 群昵称（群名片）；文档没有列出，实测有。
+        member_nickname: 群昵称（群名片）。
         username: QQ 昵称，可能为空串。
         bot: 是否为机器人。
-        is_you: 被 @ 的是不是本机器人；文档没有列出，实测只在 `mentions` 里有。
-        scope: @ 的范围，实测单独 @ 某人时为 `"single"`；文档没有列出。
+        is_you: 被 @ 的是不是本机器人。
+        scope: @全体成员还是 @ 某一个成员。
     """
 
     member_openid: str | None = None
     member_role: GroupMemberRole | None = None
     member_nickname: str | None = None
     is_you: bool | None = None
-    scope: str | None = None
+    scope: MentionScope | None = None
 
 
 class MessageElementAuthor(_UserBase):
@@ -384,6 +399,7 @@ class GroupMessage(_ChatMessage, GroupReplyTarget):
         author: 发送者。
         content: 文本内容。@ 某成员写作 `<@member_openid>`，@全体成员写作 `<@all>`。
         mentions: 消息里 @ 的成员。
+        union_group_openid: 跨应用统一的群 openid，机器人绑定了第三方应用时才有。
 
     其余字段与 `C2CMessage` 相同。
 
@@ -402,6 +418,7 @@ class GroupMessage(_ChatMessage, GroupReplyTarget):
     group_openid: str
     author: GroupMessageAuthor
     mentions: tuple[GroupMessageMember, ...] = ()
+    union_group_openid: str | None = None
 
     @property
     def mentions_me(self) -> bool:

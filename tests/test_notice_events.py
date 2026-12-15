@@ -376,6 +376,56 @@ def test_group_bot_setting_events_tolerate_unknown_values_and_bad_items() -> Non
     assert (unknown.name, unknown.value) == ("UNKNOWN", "pin_message")
 
 
+def test_group_events_carry_the_union_group_openid() -> None:
+    joined = decoded(pyqbot.GroupAddRobot, {**GROUP_ROBOT, "union_group_openid": "UG_1"})
+    left = decoded(pyqbot.GroupDelRobot, {**GROUP_ROBOT, "union_group_openid": "UG_1"})
+    added = decoded(pyqbot.GroupMemberAdd, {**GROUP_MEMBER_REMOVE, "union_group_openid": "UG_1"})
+    removed = decoded(
+        pyqbot.GroupMemberRemove, {**GROUP_MEMBER_REMOVE, "union_group_openid": "UG_1"}
+    )
+    message = decoded(pyqbot.GroupMessage, {**GROUP_ANY, "union_group_openid": "UG_1"})
+
+    for event in (joined, left, added, removed, message):
+        assert event.union_group_openid == "UG_1"
+    assert decoded(pyqbot.GroupAddRobot, GROUP_ROBOT).union_group_openid is None
+
+
+def test_group_message_author_and_mentions_decode_the_documented_fields() -> None:
+    message = decoded(
+        pyqbot.GroupMessage,
+        {
+            **GROUP_ANY,
+            "author": {
+                "id": MEMBER,
+                "username": "小明",
+                "avatar": "https://q.qlogo.cn/a",
+                "bot": False,
+                "union_openid": "",
+                "member_openid": MEMBER,
+                "member_role": "admin",
+                "member_nickname": "群名片",
+            },
+            "mentions": [
+                {"member_openid": "all", "scope": "all"},
+                {"member_openid": BOT, "bot": True, "is_you": True, "scope": "single"},
+                {"member_openid": OPERATOR, "scope": "role"},
+            ],
+        },
+    )
+
+    author = message.author
+    assert (author.avatar, author.member_nickname, author.member_role) == (
+        "https://q.qlogo.cn/a",
+        "群名片",
+        pyqbot.GroupMemberRole.ADMIN,
+    )
+    scopes = [member.scope for member in message.mentions]
+    assert scopes == [pyqbot.MentionScope.ALL, pyqbot.MentionScope.SINGLE, "role"]
+    assert scopes[2] is not None
+    assert scopes[2].name == "UNKNOWN"
+    assert message.mentions_me
+
+
 def test_group_member_events_decode() -> None:
     added = decoded(pyqbot.GroupMemberAdd, {**GROUP_MEMBER_REMOVE, "user_openid": None})
     removed = decoded(pyqbot.GroupMemberRemove, GROUP_MEMBER_REMOVE)

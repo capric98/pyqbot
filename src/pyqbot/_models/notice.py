@@ -206,10 +206,13 @@ class GroupAddRobot(_GroupReplyNotice):
         group_openid: 群的 openid。
         op_member_openid: 拉机器人进群的成员。
         timestamp: 加入时间，Unix 秒。
+        union_group_openid: 跨应用统一的群 openid，机器人绑定了第三方应用时才有。
     """
 
     event_name = "GROUP_ADD_ROBOT"
     intent = Intents.GROUP_AND_C2C_EVENT
+
+    union_group_openid: str | None = None
 
 
 class GroupDelRobot(_GroupNotice):
@@ -219,10 +222,13 @@ class GroupDelRobot(_GroupNotice):
         group_openid: 群的 openid。
         op_member_openid: 移出机器人的成员。
         timestamp: 移出时间，Unix 秒。
+        union_group_openid: 跨应用统一的群 openid，机器人绑定了第三方应用时才有。
     """
 
     event_name = "GROUP_DEL_ROBOT"
     intent = Intents.GROUP_AND_C2C_EVENT
+
+    union_group_openid: str | None = None
 
 
 class GroupMsgReject(_GroupNotice):
@@ -401,6 +407,7 @@ class _GroupMemberNotice(Event):
     group_openid: str
     member_openid: str
     union_openid: str | None = None
+    union_group_openid: str | None = None
 
 
 class GroupMemberAdd(_GroupMemberNotice):
@@ -411,6 +418,7 @@ class GroupMemberAdd(_GroupMemberNotice):
         member_openid: 新成员的 openid。
         timestamp: 加入时间，Unix 秒。
         union_openid: 跨应用统一的 openid；文档没有列出，实测为空串。
+        union_group_openid: 跨应用统一的群 openid，机器人绑定了第三方应用时才有。
     """
 
     event_name = "GROUP_MEMBER_ADD"
@@ -426,6 +434,7 @@ class GroupMemberRemove(_GroupMemberNotice):
         user_openid: 他的单聊 openid，可能没有（实测没有）。
         timestamp: 离开时间，Unix 秒。
         union_openid: 跨应用统一的 openid；文档没有列出，实测为空串。
+        union_group_openid: 跨应用统一的群 openid，机器人绑定了第三方应用时才有。
     """
 
     event_name = "GROUP_MEMBER_REMOVE"

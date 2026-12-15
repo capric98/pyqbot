@@ -73,6 +73,9 @@ async def test_get_group_decodes_the_documented_example() -> None:
             "group_class_text": "文化",
             "group_tags": ["阅读", "文学", "成长"],
             "group_member_num": 256,
+            "owner_openid": "B5D2C8A1E4F6A2C8D0E2F4A6B8C0D2E4",
+            "owner_union_openid": "U_9F3A7C21B4D5E6F7A8B9C0D1E2F3A4B5",
+            "union_group_openid": "UG_1",  # 字段表有、示例没有
         }
     )
 
@@ -86,6 +89,9 @@ async def test_get_group_decodes_the_documented_example() -> None:
         group_class_text="文化",
         group_tags=("阅读", "文学", "成长"),
         group_member_num=256,
+        owner_openid="B5D2C8A1E4F6A2C8D0E2F4A6B8C0D2E4",
+        owner_union_openid="U_9F3A7C21B4D5E6F7A8B9C0D1E2F3A4B5",
+        union_group_openid="UG_1",
     )
     assert platform.requests() == [("GET", f"/v2/groups/{GROUP}/info", {}, None)]
 

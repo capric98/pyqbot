@@ -24,6 +24,9 @@ class GroupInfo(Model):
         group_class_text: 群分类。
         group_tags: 群标签。
         group_member_num: 群成员人数。
+        owner_openid: 群主的 openid。
+        owner_union_openid: 群主跨应用统一的 openid（如有）。
+        union_group_openid: 跨应用统一的群 openid，机器人绑定了第三方应用时才有。
     """
 
     group_openid: str | None = None
@@ -32,6 +35,9 @@ class GroupInfo(Model):
     group_class_text: str | None = None
     group_tags: tuple[str, ...] = ()
     group_member_num: int | None = None
+    owner_openid: str | None = None
+    owner_union_openid: str | None = None
+    union_group_openid: str | None = None
 
 
 class GroupBotState(Model):
