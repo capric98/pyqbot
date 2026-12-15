@@ -1,3 +1,5 @@
+# pyright: reportUnnecessaryTypeIgnoreComment=true
+# 打开上面这条，下面「pyright 拒绝」的那几行若不再报错，pyright 就会报「多余的 ignore」。
 """群管理：群信息、成员、黑名单、禁言、入群申请，以及入群申请事件上的审批快捷方法。"""
 
 import asyncio
@@ -351,53 +353,41 @@ async def test_iter_members_follows_the_cursor_in_the_query_string() -> None:
     ]
 
 
-async def test_remove_members_returns_nothing_when_everything_succeeds() -> None:
+async def test_remove_members_sends_only_the_openids() -> None:
+    # 文档已删去拉黑选项与拉黑失败清单；平台仍给清单时忽略它。
     platform = Platform(
-        {"remove_members_result": "success", "add_to_member_blacklist_fail_openids": []}
+        {"remove_members_result": "success", "add_to_member_blacklist_fail_openids": ["m2"]}
     )
 
     async with client_for(platform) as client:
-        await client.groups.remove_members(GROUP, ["m1", "m2"], add_to_blacklist=True)
+        await client.groups.remove_members(GROUP, ["m1", "m2"])
         await client.groups.remove_members(GROUP, "m3")  # 单个 openid 不会被拆成字符
         await client.groups.remove_members(GROUP, iter(["m4"]))
 
     path = f"/v2/groups/{GROUP}/batch_remove_members"
     assert platform.requests() == [
-        ("POST", path, {}, {"member_openids": ["m1", "m2"], "add_to_member_blacklist": True}),
-        ("POST", path, {}, {"member_openids": ["m3"], "add_to_member_blacklist": False}),
-        ("POST", path, {}, {"member_openids": ["m4"], "add_to_member_blacklist": False}),
+        ("POST", path, {}, {"member_openids": ["m1", "m2"]}),
+        ("POST", path, {}, {"member_openids": ["m3"]}),
+        ("POST", path, {}, {"member_openids": ["m4"]}),
     ]
 
 
-@pytest.mark.parametrize("body", [{}, {"add_to_member_blacklist_fail_openids": None}])
-async def test_a_missing_failure_list_means_no_failures(body: dict[str, object]) -> None:
-    async with client_for(Platform(body or {"remove_members_result": "success"})) as client:
-        await client.groups.remove_members(GROUP, "m1", add_to_blacklist=True)
-
-
-async def test_blacklist_failures_after_removal_are_a_partial_failure() -> None:
+async def test_remove_members_without_the_owner_permission_raises_the_platform_error() -> None:
     platform = Platform()
     platform.respond = lambda request: httpx2.Response(
-        200,
-        json={"remove_members_result": "success", "add_to_member_blacklist_fail_openids": ["m2"]},
-        headers={"X-Tps-trace-ID": "trace-1"},
+        400, json={"code": 40103012, "message": "操作失败, 群主已经关闭操作权限"}
     )
 
     async with client_for(platform) as client:
-        with pytest.raises(pyqbot.PartialFailureError) as caught:
-            await client.groups.remove_members(GROUP, ["m1", "m2"], add_to_blacklist=True)
+        with pytest.raises(pyqbot.APIError) as caught:
+            await client.groups.remove_members(GROUP, "m1")
 
-    error = caught.value
-    assert isinstance(error, pyqbot.APIError)
-    assert error.failed_ids == ("m2",)
-    assert (error.status_code, error.err_code, error.trace_id) == (200, None, "trace-1")
-    assert error.outcome_unknown  # 除了 failed_ids 都生效了，不能当作没有生效
-    assert error.message == (
-        f"POST /v2/groups/{GROUP}/batch_remove_members 部分失败："
-        "成员已移出，但 1 个未能加入黑名单：m2"
-    )
-    with pytest.raises(AttributeError):
-        error.failed_ids = ()  # pyright: ignore[reportAttributeAccessIssue]
+    assert caught.value.err_code == 40103012
+
+
+async def remove_members_has_no_blacklist_option(client: pyqbot.Client) -> None:
+    """不运行，只给 pyright 看：拉黑选项已随文档删去，要拉黑就在移出后调用 `add_to_blacklist()`。"""
+    await client.groups.remove_members(GROUP, "m1", add_to_blacklist=True)  # pyright: ignore[reportCallIssue]
 
 
 async def test_removal_that_is_not_reported_as_success_is_an_api_error() -> None:
@@ -417,13 +407,9 @@ async def test_removal_that_is_not_reported_as_success_is_an_api_error() -> None
     ids=["mixed_types", "string", "object", "number"],
 )
 async def test_malformed_failure_lists_are_not_mistaken_for_success(fail_openids: object) -> None:
-    removed = Platform({"add_to_member_blacklist_fail_openids": fail_openids})
-    blacklisted = Platform({"fail_openids": fail_openids})
+    platform = Platform({"fail_openids": fail_openids})
 
-    async with client_for(removed) as client:
-        with pytest.raises(pyqbot.APIError, match="响应无法识别"):
-            await client.groups.remove_members(GROUP, "m1", add_to_blacklist=True)
-    async with client_for(blacklisted) as client:
+    async with client_for(platform) as client:
         with pytest.raises(pyqbot.APIError, match="响应无法识别"):
             await client.groups.add_to_blacklist(GROUP, "m1")
 
@@ -439,7 +425,7 @@ async def test_malformed_removal_result_is_not_mistaken_for_success(result: obje
 
 @pytest.mark.parametrize("body", [{}, {"remove_members_result": None}], ids=["missing", "null"])
 async def test_a_missing_removal_result_is_not_a_failure(body: dict[str, object]) -> None:
-    async with client_for(Platform(body or {"add_to_member_blacklist_fail_openids": []})) as client:
+    async with client_for(Platform(body or {"other": 1})) as client:
         await client.groups.remove_members(GROUP, "m1")
 
 
@@ -529,14 +515,25 @@ async def test_blacklist_add_and_remove() -> None:
     ("op", "step"), [("add_to_blacklist", "加入"), ("remove_from_blacklist", "移出")]
 )
 async def test_blacklist_failures_are_a_partial_failure(op: str, step: str) -> None:
-    platform = Platform({"fail_openids": ["m1", "m3"]})
+    platform = Platform()
+    platform.respond = lambda request: httpx2.Response(
+        200, json={"fail_openids": ["m1", "m3"]}, headers={"X-Tps-trace-ID": "trace-1"}
+    )
 
     async with client_for(platform) as client:
         with pytest.raises(pyqbot.PartialFailureError) as caught:
             await getattr(client.groups, op)(GROUP, ["m1", "m2", "m3"])
 
-    assert caught.value.failed_ids == ("m1", "m3")
-    assert caught.value.message.endswith(f"部分失败：2 个未能{step}黑名单：m1、m3")
+    error = caught.value
+    assert isinstance(error, pyqbot.APIError)
+    assert error.failed_ids == ("m1", "m3")
+    assert (error.status_code, error.err_code, error.trace_id) == (200, None, "trace-1")
+    assert error.outcome_unknown  # 除了 failed_ids 都生效了，不能当作没有生效
+    assert error.message == (
+        f"POST /v2/groups/{GROUP}/member_blacklist 部分失败：2 个未能{step}黑名单：m1、m3"
+    )
+    with pytest.raises(AttributeError):
+        error.failed_ids = ()  # pyright: ignore[reportAttributeAccessIssue]
 
 
 # ---- 禁言 ----

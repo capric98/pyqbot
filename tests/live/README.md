@@ -158,7 +158,7 @@ LIVE_GATEWAY=1 uv run --env-file .env pytest -m live --no-cov tests/live/test_li
 - `test_live_groups.py::test_mute_update_then_unmute`（`TEST_GROUP_MEMBER_OPENID`）：禁言约 2 分钟 → 改为约 5 分钟 → 解除。
 - `test_live_groups.py::test_mute_twice_with_add`（`TEST_GROUP_MEMBER_OPENID`）：第二次 `add` 是报错还是改写到期时间。
 - `test_live_groups.py::test_blacklist_add_only_works_for_users_outside_the_group`（`TEST_GROUP_MEMBER_OPENID`）：黑名单不变；看是部分失败还是整个请求报错。
-- `test_live_groups.py::test_remove_member_and_blacklist`（`TEST_GROUP_REMOVABLE_OPENID`）：成员被移出并拉黑，再移出黑名单；移出群无法撤销。
+- `test_live_groups.py::test_remove_member_and_blacklist`（`TEST_GROUP_REMOVABLE_OPENID`）：成员被移出，`LIVE_REMOVE_BLACKLIST=1` 时再拉黑、再移出黑名单；移出群无法撤销。
 - `test_live_groups.py::test_decline_a_join_request`（`TEST_GROUP_APPLICANT_OPENID`）：申请人收到拒绝，理由「pyqbot 实测」，没有被拉黑。
 - `test_live_groups.py::test_at_everyone`（`LIVE_AT_EVERYONE`）：群成员收到 @全体成员 的提醒；每个群每天只能发一次。
 - `test_live_groups.py::test_join_strategy_lifecycle`：建一个策略（机器人全局，`LIVE_STRATEGY_ENABLED=1` 时启用），改动、白名单、执行后删除。

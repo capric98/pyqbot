@@ -275,28 +275,21 @@ class Groups:
         path = f"{_group_path(group_openid)}/members/{path_segment(member_openid, 'member_openid')}"
         return await self._http.request("GET", path, type_=GroupMember)
 
-    async def remove_members(
-        self,
-        group_openid: str,
-        member_openids: str | Iterable[str],
-        *,
-        add_to_blacklist: bool = False,
-    ) -> None:
-        """把成员移出群，可以同时拉进群黑名单。
+    async def remove_members(self, group_openid: str, member_openids: str | Iterable[str]) -> None:
+        """把成员移出群。要拉黑的，移出后再用 `add_to_blacklist()`。
 
-        内邀能力，且仅白名单机器人可用，否则平台拒绝（实测 `err_code` 40012010，文档写 11253）。
+        机器人须是群管理员，且「移除群成员」权限要由群主授权（否则 `err_code` 40103012）、
+        在管理端打开（否则 40103011）。实测是在加入白名单群并开通权限后才成功的，白名单群是否必需没有单独确认。
 
         对应官方接口 `POST /v2/groups/{group_openid}/batch_remove_members`。
 
         Args:
             group_openid: 群的 openid。
             member_openids: 一个或多个成员的 `member_openid`，单次最多 20 个（超出由平台拒绝）。
-            add_to_blacklist: 同时加入群黑名单。
 
         Raises:
-            PartialFailureError: 成员已移出，但有的没能加入黑名单（`failed_ids`）。
-            APIError: 平台拒绝，例如没有接口权限（40012010）、机器人的操作权限已关闭（40103011），
-                或 `remove_members_result` 不是 `success`。
+            APIError: 平台拒绝，例如没有权限（40103012、40103011），或 `remove_members_result` 给出了
+                `success` 以外的值（缺省或为 `null` 算没有报告失败）。
             NetworkError: 没有拿到平台的响应。
             ValueError: `group_openid` 为空。
             RuntimeError: 客户端已关闭。
@@ -305,18 +298,12 @@ class Groups:
             "POST",
             f"{_group_path(group_openid)}/batch_remove_members",
             type_=RemoveMembersResult,
-            json={
-                "member_openids": str_list(member_openids),
-                "add_to_member_blacklist": add_to_blacklist,
-            },
+            json={"member_openids": str_list(member_openids)},
         )
         result = response.data
         # 文档只说成功时是 success；不是它就不能当作已移出（docs/errata.md）。
         if result.removal_failed:
             raise response.failure(f"remove_members_result 为 {result.remove_members_result!r}")
-        if failed := result.blacklist_failed:
-            reason = f"成员已移出，但 {len(failed)} 个未能加入黑名单：{'、'.join(failed)}"
-            raise response.partial_failure(reason, failed)
 
     def iter_blacklist(self, group_openid: str) -> AsyncIterator[BlacklistedUser]:
         """依次列出群黑名单里的用户。

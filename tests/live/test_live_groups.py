@@ -246,20 +246,26 @@ async def test_remove_member_and_blacklist(client: pyqbot.Client, write_allowed:
     """须用户单独同意，可能需要白名单；`TEST_GROUP_REMOVABLE_OPENID` 是同意被移出的群成员。
 
     默认只移出、不拉黑：查、改黑名单要另外开通，拉黑后可能没法再移出黑名单。`LIVE_REMOVE_BLACKLIST=1` 时
-    移出并拉黑，再移出黑名单（中途失败也会尝试移出黑名单）。移出群无法撤销，需要时由人重新申请或拉回群。
+    移出后拉黑，再移出黑名单；移出接口的拉黑选项已从文档删去，所以分两步。他原本就在黑名单里时不跑，拉黑请求
+    本身失败时也不清理（没生效就无须清理，结果不明时由人核对黑名单），免得移掉别人加的记录；只在拉黑成功之后的
+    核对失败时尝试移出黑名单，最后那次移出黑名单失败也不重试。移出群无法撤销，需要时由人重新申请或拉回群。
     """
     group = write_allowed
     member = env("TEST_GROUP_REMOVABLE_OPENID", "同意被移出测试群的成员")
-    if os.environ.get("LIVE_REMOVE_BLACKLIST") != "1":
-        await client.groups.remove_members(group, member)
+    blacklisting = os.environ.get("LIVE_REMOVE_BLACKLIST") == "1"
+    if blacklisting:
+        listed = {user.member_openid async for user in client.groups.iter_blacklist(group)}
+        assert member not in listed, "他已经在黑名单里，换一个成员或先由人移出黑名单"
+    await client.groups.remove_members(group, member)
+    if not blacklisting:
         note("移出（不拉黑）", "被接受")
         return
 
+    await client.groups.add_to_blacklist(group, member)
     async with undo_on_failure(lambda: client.groups.remove_from_blacklist(group, member)):
-        await client.groups.remove_members(group, member, add_to_blacklist=True)
         blacklisted = {user.member_openid async for user in client.groups.iter_blacklist(group)}
         assert member in blacklisted
-        await client.groups.remove_from_blacklist(group, member)
+    await client.groups.remove_from_blacklist(group, member)
 
 
 async def test_decline_a_join_request(client: pyqbot.Client, write_allowed: str) -> None:

@@ -138,30 +138,19 @@ class MemberPage(Model):
 
 
 class RemoveMembersResult(Model):
-    """批量移除成员的响应。两个字段都写成 `object` 并在解码时校验，理由见 `_model.outcome_ids()`。"""
+    """批量移除成员的响应。结果写成 `object` 并在解码时校验，理由见 `_model.outcome_ids()`。"""
 
     remove_members_result: object = None
-    add_to_member_blacklist_fail_openids: object = None
 
     def __post_init__(self) -> None:
         # 解码时就校验：不合法即「响应无法识别」。
         if not isinstance(self.remove_members_result, str | None):
             raise TypeError("remove_members_result 不是字符串")
-        outcome_ids(
-            self.add_to_member_blacklist_fail_openids, "add_to_member_blacklist_fail_openids"
-        )
 
     @property
     def removal_failed(self) -> bool:
         """平台是否报告了移出失败：缺失或 `null` 算没有报告，其它不是 `success` 的字符串算失败。"""
         return self.remove_members_result not in (None, "success")
-
-    @property
-    def blacklist_failed(self) -> tuple[str, ...]:
-        """未能加入黑名单的 openid。"""
-        return outcome_ids(
-            self.add_to_member_blacklist_fail_openids, "add_to_member_blacklist_fail_openids"
-        )
 
 
 class BlacklistedUser(Model):
@@ -190,7 +179,7 @@ class BlacklistPage(Model):
 
 
 class BlacklistResult(Model):
-    """增删群黑名单的响应。失败清单的处理同 `RemoveMembersResult`。"""
+    """增删群黑名单的响应。失败清单写成 `object` 并在解码时校验，理由见 `_model.outcome_ids()`。"""
 
     fail_openids: object = None
 
