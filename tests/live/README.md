@@ -134,7 +134,7 @@ LIVE_GATEWAY=1 uv run --env-file .env pytest -m live --no-cov tests/live/test_li
 - `test_live_events.py::test_group_add_robot`（`LIVE_GATEWAY`）：拉机器人进群，群里收到「pyqbot：已加入，用于 SDK 实测」。
 - `test_live_events.py::test_group_at_message`（`LIVE_GATEWAY`）：群里 @机器人 发「/ping」，收到「pyqbot：pong」；日志里看 `content` 是否带空格、有没有另推全量消息。
 - `test_live_events.py::test_group_message_features`（`LIVE_GATEWAY`）：@机器人后收到按钮、图片、分片上传的大图（10 秒后撤回）；点「回调」收到回复，点「指令」看是否直接发出。
-- `test_live_events.py::test_group_notices`（`LIVE_GATEWAY`）：等满等待时间，记下进群、退群、群主动消息开关、移出与拉回机器人等事件。
+- `test_live_events.py::test_group_notices`（`LIVE_GATEWAY`）：等满等待时间，记下进群、退群、群主动消息开关、接收消息范围、机器人的管理员身份与权限、移出与拉回机器人等事件。
 - `test_live_events.py::test_group_admin_session`（`LIVE_GATEWAY`，机器人是管理员）：记下 @ 机器人的成员（`LIVE_GROUP_RECALL=1` 时撤回普通成员的消息），并审批入群申请（默认拒绝，`LIVE_JOIN_DECISION=approve` 时通过）。
 - `test_live_events.py::test_group_all_messages`（`LIVE_GATEWAY`，群设为获取全部消息）：发一条不 @ 与一条 @ 机器人的消息，看推哪些事件；机器人不回复。
 - `test_live_upload.py::test_group_media_formats`（`LIVE_GATEWAY`）：群里 @机器人 两次，先收到 gif、webp、bmp、jpg 四张图，再收到 wav、mp3、ogg 语音与 mp4 视频。
@@ -145,7 +145,7 @@ LIVE_GATEWAY=1 uv run --env-file .env pytest -m live --no-cov tests/live/test_li
 只读的只要 `TEST_GROUP_OPENID`，成员与黑名单要开通接口权限（否则 `err_code` 40012010），禁言设置与入群申请要机器人是管理员（否则 40011030）：
 
 - `test_live_groups.py::test_get_group`：群名、人数与客户端一致。
-- `test_live_groups.py::test_get_bot_state`：`member_role` 与机器人在群里的身份一致。
+- `test_live_groups.py::test_get_bot_state`：`member_role` 与机器人在群里的身份一致，`admin_permissions` 与群设置一致。
 - `test_live_groups.py::test_iter_announcements`：与群公告一致，入群须知排在最前（文档说仅白名单机器人可用）。
 - `test_live_groups.py::test_iter_members_and_get_member`：成员数与群人数一致（超过 30 人时说明翻页生效）。
 - `test_live_groups.py::test_iter_blacklist`：与群设置里的黑名单一致。

@@ -12,6 +12,7 @@
 
 import asyncio
 import contextlib
+import enum
 import json
 import logging
 import os
@@ -55,6 +56,10 @@ def note(title: str, value: object) -> None:
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     with OUTPUT.open("a", encoding="utf-8") as report:
         report.write(line + "\n")
+
+
+def enum_name(value: enum.Enum | None) -> str | None:
+    return None if value is None else value.name
 
 
 def record_event_ids(bot: pyqbot.Bot, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -765,7 +770,8 @@ async def test_group_notices(
 ) -> None:
     """等满 `LIVE_WAIT_SECONDS`，记下测试群里由人触发的通知事件；做了哪项就记哪项，都可选：
 
-    有人进群、退群；在群设置里关闭再打开机器人的主动消息；把机器人移出群再拉回来。
+    有人进群、退群；在群设置里关闭再打开机器人的主动消息；改机器人接收哪些消息；把机器人设为、取消管理员，
+    改它的管理员权限；把机器人移出群再拉回来。
     只在机器人被拉回时被动回复「pyqbot：已重新加入」，其余不回复。授权类互动（`type` 19、20）也一并记下。
     """
     group = group_or_skip()
@@ -797,6 +803,47 @@ async def test_group_notices(
     async def accepted(event: pyqbot.GroupMsgReceive) -> None:
         if event.group_openid == group:
             remember("msg_receive", event, event_id=event.event_id)
+
+    # 下面四个只记不含 openid 的字段（见模块 docstring）；枚举只记成员名，未知值记作 UNKNOWN，原值在 raw 目录里。
+    @bot.on_group_bot_proactive_msg_change
+    async def proactive(event: pyqbot.GroupBotProactiveMsgChange) -> None:
+        if event.group_openid == group:
+            remember(
+                "bot_proactive_msg_change",
+                event,
+                allow=event.allow_proactive_msg,
+                previous=event.previous_allow_proactive_msg,
+            )
+
+    @bot.on_group_bot_recv_scope_change
+    async def scope(event: pyqbot.GroupBotRecvScopeChange) -> None:
+        if event.group_openid == group:
+            remember(
+                "bot_recv_scope_change",
+                event,
+                setting=event.recv_msg_setting.name,
+                previous=enum_name(event.previous_recv_msg_setting),
+            )
+
+    @bot.on_group_bot_permission_change
+    async def permission(event: pyqbot.GroupBotPermissionChange) -> None:
+        if event.group_openid == group:
+            changes = [[change.permission.name, change.enabled] for change in event.changes]
+            remember("bot_permission_change", event, changes=changes)
+
+    @bot.on_group_member_role_change
+    async def role(event: pyqbot.GroupMemberRoleChange) -> None:
+        if event.group_openid == group:
+            remember(
+                "member_role_change",
+                event,
+                role=event.member_role.name,
+                previous=enum_name(event.previous_member_role),
+                permissions=[
+                    [status.permission.name, status.group_authorized]
+                    for status in event.admin_permissions
+                ],
+            )
 
     @bot.on_group_del_robot
     async def removed(event: pyqbot.GroupDelRobot) -> None:

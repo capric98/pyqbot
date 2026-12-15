@@ -114,6 +114,40 @@ async def test_get_bot_state_decodes_to_enums_and_datetimes() -> None:
     assert platform.requests() == [("GET", f"/v2/groups/{GROUP}/bot_state", {}, None)]
 
 
+async def test_bot_state_lists_the_admin_permissions_and_drops_unnamed_ones() -> None:
+    # 接口页的示例，另加一项没有 permission 的和一项未知的权限。
+    platform = Platform(
+        {
+            "member_role": "admin",
+            "admin_permissions": [
+                {"permission": "remove_member", "group_authorized": True},
+                {"permission": "recall_others_message", "group_authorized": True},
+                {"permission": "at_all_members", "group_authorized": False},
+                {"group_authorized": True},
+                {"permission": "pin_message", "group_authorized": "yes"},
+            ],
+        }
+    )
+
+    async with client_for(platform) as client:
+        state = await client.groups.get_bot_state(GROUP)
+
+    assert state.admin_permissions == (
+        pyqbot.AdminPermissionStatus(
+            permission=pyqbot.AdminPermission.REMOVE_MEMBER, group_authorized=True
+        ),
+        pyqbot.AdminPermissionStatus(
+            permission=pyqbot.AdminPermission.RECALL_OTHERS_MESSAGE, group_authorized=True
+        ),
+        pyqbot.AdminPermissionStatus(
+            permission=pyqbot.AdminPermission.AT_ALL_MEMBERS, group_authorized=False
+        ),
+        pyqbot.AdminPermissionStatus(permission=pyqbot.AdminPermission("pin_message")),
+    )
+    assert all(isinstance(s.permission, pyqbot.AdminPermission) for s in state.admin_permissions)
+    assert state.admin_permissions[3].permission.name == "UNKNOWN"
+
+
 # ---- 群公告 ----
 
 # 接口页的响应示例。

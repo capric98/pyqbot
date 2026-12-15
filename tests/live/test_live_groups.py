@@ -70,7 +70,7 @@ async def test_get_group(client: pyqbot.Client, group: str) -> None:
 async def test_get_bot_state(client: pyqbot.Client, group: str) -> None:
     """须用户提供测试群并单独同意，可能需要白名单。
 
-    应看到：`member_role` 与机器人在群里的实际身份一致；顺带确认文档里残缺的示例 JSON 的真实字段。
+    应看到：`member_role` 与机器人在群里的实际身份一致，`admin_permissions` 与群设置里给机器人的权限一致。
     """
     state = await client.groups.get_bot_state(group)
 

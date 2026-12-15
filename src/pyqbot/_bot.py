@@ -71,10 +71,14 @@ from ._models.notice import (
     FriendAdd,
     FriendDel,
     GroupAddRobot,
+    GroupBotPermissionChange,
+    GroupBotProactiveMsgChange,
+    GroupBotRecvScopeChange,
     GroupDelRobot,
     GroupJoinRequest,
     GroupMemberAdd,
     GroupMemberRemove,
+    GroupMemberRoleChange,
     GroupMsgReceive,
     GroupMsgReject,
     SubscribeMessageStatus,
@@ -248,6 +252,46 @@ class Bot(Client):
             TypeError: 处理函数不是 `async def` 定义的。
         """
         self._dispatcher.add_handler(GroupMsgReceive, handler)
+        return handler
+
+    def on_group_bot_proactive_msg_change[F: Handler[GroupBotProactiveMsgChange]](
+        self, handler: F
+    ) -> F:
+        """注册群主动消息开关变更（`GROUP_BOT_PROACTIVE_MSG_CHANGE`）的处理函数；要求同 `on_c2c_message`。
+
+        Raises:
+            TypeError: 处理函数不是 `async def` 定义的。
+        """
+        self._dispatcher.add_handler(GroupBotProactiveMsgChange, handler)
+        return handler
+
+    def on_group_bot_recv_scope_change[F: Handler[GroupBotRecvScopeChange]](self, handler: F) -> F:
+        """注册群接收消息范围变更（`GROUP_BOT_RECV_SCOPE_CHANGE`）的处理函数；要求同 `on_c2c_message`。
+
+        Raises:
+            TypeError: 处理函数不是 `async def` 定义的。
+        """
+        self._dispatcher.add_handler(GroupBotRecvScopeChange, handler)
+        return handler
+
+    def on_group_bot_permission_change[F: Handler[GroupBotPermissionChange]](self, handler: F) -> F:
+        """注册机器人管理员权限变更（`GROUP_BOT_PERMISSION_CHANGE`）的处理函数；要求同 `on_c2c_message`。
+
+        Raises:
+            TypeError: 处理函数不是 `async def` 定义的。
+        """
+        self._dispatcher.add_handler(GroupBotPermissionChange, handler)
+        return handler
+
+    def on_group_member_role_change[F: Handler[GroupMemberRoleChange]](self, handler: F) -> F:
+        """注册群成员角色变更（`GROUP_MEMBER_ROLE_CHANGE`）的处理函数，原样返回它；要求同 `on_c2c_message`。
+
+        文档说只在机器人自己被设为或取消管理员时推送。
+
+        Raises:
+            TypeError: 处理函数不是 `async def` 定义的。
+        """
+        self._dispatcher.add_handler(GroupMemberRoleChange, handler)
         return handler
 
     def on_group_member_add[F: Handler[GroupMemberAdd]](self, handler: F) -> F:

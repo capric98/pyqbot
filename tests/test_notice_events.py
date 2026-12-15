@@ -38,6 +38,41 @@ GROUP_MEMBER_REMOVE = {
     "member_openid": MEMBER,
     "user_openid": MEMBER,
 }
+BOT = "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4"
+OPERATOR = "E7F8A9B0C1D2E3F4A5B6C7D8E9F0A1B2"
+BOT_NOTICE = {
+    "timestamp": 1796119332,
+    "group_openid": GROUP,
+    "bot_openid": BOT,
+    "op_member_openid": OPERATOR,
+}
+PROACTIVE_CHANGE = {
+    **BOT_NOTICE,
+    "allow_proactive_msg": False,
+    "previous_allow_proactive_msg": True,
+}
+RECV_SCOPE_CHANGE = {
+    **BOT_NOTICE,
+    "recv_msg_setting": "all",
+    "previous_recv_msg_setting": "only_mention",
+}
+PERMISSION_CHANGE = {
+    **BOT_NOTICE,
+    "changes": [{"permission": "recall_others_message", "enabled": True}],
+}
+ROLE_CHANGE = {
+    "timestamp": 1796119332,
+    "group_openid": GROUP,
+    "member_openid": BOT,
+    "op_member_openid": OPERATOR,
+    "member_role": "admin",
+    "previous_member_role": "member",
+    "admin_permissions": [
+        {"permission": "remove_member", "group_authorized": True},
+        {"permission": "recall_others_message", "group_authorized": True},
+        {"permission": "at_all_members", "group_authorized": False},
+    ],
+}
 JOIN_SELF = {
     "group_openid": "30584554AA2BF4E72BD3B8F27A70339D",
     "join_request_id": "AVKiFWpdy0",
@@ -128,6 +163,26 @@ async def client_for(platform: Platform) -> AsyncGenerator[pyqbot.Client]:
         (pyqbot.GroupDelRobot, "GROUP_DEL_ROBOT", pyqbot.Intents.GROUP_AND_C2C_EVENT),
         (pyqbot.GroupMsgReject, "GROUP_MSG_REJECT", pyqbot.Intents.GROUP_AND_C2C_EVENT),
         (pyqbot.GroupMsgReceive, "GROUP_MSG_RECEIVE", pyqbot.Intents.GROUP_AND_C2C_EVENT),
+        (
+            pyqbot.GroupBotProactiveMsgChange,
+            "GROUP_BOT_PROACTIVE_MSG_CHANGE",
+            pyqbot.Intents.GROUP_AND_C2C_EVENT,
+        ),
+        (
+            pyqbot.GroupBotRecvScopeChange,
+            "GROUP_BOT_RECV_SCOPE_CHANGE",
+            pyqbot.Intents.GROUP_AND_C2C_EVENT,
+        ),
+        (
+            pyqbot.GroupBotPermissionChange,
+            "GROUP_BOT_PERMISSION_CHANGE",
+            pyqbot.Intents.GROUP_AND_C2C_EVENT,
+        ),
+        (
+            pyqbot.GroupMemberRoleChange,
+            "GROUP_MEMBER_ROLE_CHANGE",
+            pyqbot.Intents.GROUP_AND_C2C_EVENT,
+        ),
         (pyqbot.GroupMemberAdd, "GROUP_MEMBER_ADD", pyqbot.Intents.GROUP_MEMBER_EVENT),
         (pyqbot.GroupMemberRemove, "GROUP_MEMBER_REMOVE", pyqbot.Intents.GROUP_MEMBER_EVENT),
         (pyqbot.GroupJoinRequest, "GROUP_JOIN_REQUEST", pyqbot.Intents.GROUP_MEMBER_EVENT),
@@ -154,6 +209,10 @@ def test_only_events_the_send_api_lists_can_be_replied_to_with_event_id() -> Non
         pyqbot.C2CMsgReject,
         pyqbot.GroupDelRobot,
         pyqbot.GroupMsgReject,
+        pyqbot.GroupBotProactiveMsgChange,
+        pyqbot.GroupBotRecvScopeChange,
+        pyqbot.GroupBotPermissionChange,
+        pyqbot.GroupMemberRoleChange,
         pyqbot.GroupMemberAdd,
         pyqbot.GroupMemberRemove,
         pyqbot.GroupJoinRequest,
@@ -225,6 +284,96 @@ def test_group_robot_events_decode(
         MEMBER,
         1784570534,
     )
+
+
+def test_group_bot_setting_events_decode_the_documented_examples() -> None:
+    proactive = decoded(pyqbot.GroupBotProactiveMsgChange, PROACTIVE_CHANGE)
+    scope = decoded(pyqbot.GroupBotRecvScopeChange, RECV_SCOPE_CHANGE)
+    permission = decoded(pyqbot.GroupBotPermissionChange, PERMISSION_CHANGE)
+
+    for event in (proactive, scope, permission):
+        assert (event.group_openid, event.bot_openid, event.op_member_openid, event.timestamp) == (
+            GROUP,
+            BOT,
+            OPERATOR,
+            1796119332,
+        )
+    assert (proactive.allow_proactive_msg, proactive.previous_allow_proactive_msg) == (False, True)
+    assert scope.recv_msg_setting is pyqbot.RecvMsgSetting.ALL
+    assert scope.previous_recv_msg_setting is pyqbot.RecvMsgSetting.ONLY_MENTION
+    assert permission.changes == (
+        pyqbot.AdminPermissionChange(
+            permission=pyqbot.AdminPermission.RECALL_OTHERS_MESSAGE, enabled=True
+        ),
+    )
+    assert permission.changes[0].permission is pyqbot.AdminPermission.RECALL_OTHERS_MESSAGE
+    assert proactive.to_dict() == PROACTIVE_CHANGE
+    assert scope.to_dict() == RECV_SCOPE_CHANGE
+    assert permission.to_dict() == PERMISSION_CHANGE
+
+
+def test_group_member_role_change_decodes_the_documented_example() -> None:
+    event = decoded(pyqbot.GroupMemberRoleChange, ROLE_CHANGE)
+    demoted = decoded(
+        pyqbot.GroupMemberRoleChange,
+        {"group_openid": GROUP, "member_openid": BOT, "member_role": "member"},
+    )
+
+    assert (event.group_openid, event.member_openid, event.op_member_openid) == (
+        GROUP,
+        BOT,
+        OPERATOR,
+    )
+    assert event.member_role is pyqbot.GroupMemberRole.ADMIN
+    assert event.previous_member_role is pyqbot.GroupMemberRole.MEMBER
+    assert [status.permission for status in event.admin_permissions] == [
+        pyqbot.AdminPermission.REMOVE_MEMBER,
+        pyqbot.AdminPermission.RECALL_OTHERS_MESSAGE,
+        pyqbot.AdminPermission.AT_ALL_MEMBERS,
+    ]
+    assert all(isinstance(s.permission, pyqbot.AdminPermission) for s in event.admin_permissions)
+    assert event.admin_permissions == (
+        pyqbot.AdminPermissionStatus(
+            permission=pyqbot.AdminPermission.REMOVE_MEMBER, group_authorized=True
+        ),
+        pyqbot.AdminPermissionStatus(
+            permission=pyqbot.AdminPermission.RECALL_OTHERS_MESSAGE, group_authorized=True
+        ),
+        pyqbot.AdminPermissionStatus(
+            permission=pyqbot.AdminPermission.AT_ALL_MEMBERS, group_authorized=False
+        ),
+    )
+    assert event.to_dict() == ROLE_CHANGE
+    # 取消管理员时文档说权限快照为空。
+    assert (demoted.member_role, demoted.admin_permissions) == (pyqbot.GroupMemberRole.MEMBER, ())
+
+
+def test_group_bot_setting_events_tolerate_unknown_values_and_bad_items() -> None:
+    scope = decoded(
+        pyqbot.GroupBotRecvScopeChange,
+        {**RECV_SCOPE_CHANGE, "recv_msg_setting": "", "previous_recv_msg_setting": 1},
+    )
+    permission = decoded(
+        pyqbot.GroupBotPermissionChange,
+        {
+            **PERMISSION_CHANGE,
+            "changes": [
+                {"enabled": True},
+                {"permission": "pin_message", "enabled": "on"},
+                "remove_member",
+            ],
+        },
+    )
+
+    # bot_state 实测给过空串，同样原样保留；没有 permission 的变更项只丢它自己。
+    assert scope.recv_msg_setting == ""
+    assert scope.previous_recv_msg_setting is None
+    assert permission.changes == (
+        pyqbot.AdminPermissionChange(permission=pyqbot.AdminPermission("pin_message")),
+    )
+    unknown = permission.changes[0].permission
+    assert isinstance(unknown, pyqbot.AdminPermission)
+    assert (unknown.name, unknown.value) == ("UNKNOWN", "pin_message")
 
 
 def test_group_member_events_decode() -> None:
@@ -367,6 +516,15 @@ def test_subscribe_status_decodes() -> None:
         (pyqbot.C2CMsgReceive, {"openid": 1}),
         (pyqbot.GroupAddRobot, {"op_member_openid": MEMBER}),
         (pyqbot.GroupMemberAdd, {"group_openid": GROUP}),
+        (pyqbot.GroupBotProactiveMsgChange, BOT_NOTICE),
+        (pyqbot.GroupBotProactiveMsgChange, {"allow_proactive_msg": True}),
+        (pyqbot.GroupBotRecvScopeChange, {**BOT_NOTICE, "recv_msg_setting": None}),
+        (pyqbot.GroupBotPermissionChange, {"changes": []}),
+        (pyqbot.GroupBotPermissionChange, BOT_NOTICE),
+        (pyqbot.GroupBotPermissionChange, {**BOT_NOTICE, "changes": None}),
+        (pyqbot.GroupBotPermissionChange, {**BOT_NOTICE, "changes": False}),
+        (pyqbot.GroupMemberRoleChange, {"group_openid": GROUP, "member_role": "admin"}),
+        (pyqbot.GroupMemberRoleChange, {"group_openid": GROUP, "member_openid": BOT}),
         (pyqbot.GroupJoinRequest, {"group_openid": GROUP}),
         (pyqbot.GroupJoinRequest, {"group_openid": GROUP, "join_request_id": "r"}),
         (pyqbot.GroupMessage, {"id": "m"}),
@@ -564,6 +722,10 @@ async def test_each_event_has_a_decorator_that_derives_its_intent() -> None:
     async def on_robot_del(event: pyqbot.GroupDelRobot) -> None: ...
     async def on_group_reject(event: pyqbot.GroupMsgReject) -> None: ...
     async def on_group_receive(event: pyqbot.GroupMsgReceive) -> None: ...
+    async def on_proactive(event: pyqbot.GroupBotProactiveMsgChange) -> None: ...
+    async def on_scope(event: pyqbot.GroupBotRecvScopeChange) -> None: ...
+    async def on_permission(event: pyqbot.GroupBotPermissionChange) -> None: ...
+    async def on_role(event: pyqbot.GroupMemberRoleChange) -> None: ...
     async def on_member_add(event: pyqbot.GroupMemberAdd) -> None: ...
     async def on_member_remove(event: pyqbot.GroupMemberRemove) -> None: ...
     async def on_join(event: pyqbot.GroupJoinRequest) -> None: ...
@@ -579,6 +741,10 @@ async def test_each_event_has_a_decorator_that_derives_its_intent() -> None:
         assert bot.on_group_del_robot(on_robot_del) is on_robot_del
         assert bot.on_group_msg_reject(on_group_reject) is on_group_reject
         assert bot.on_group_msg_receive(on_group_receive) is on_group_receive
+        assert bot.on_group_bot_proactive_msg_change(on_proactive) is on_proactive
+        assert bot.on_group_bot_recv_scope_change(on_scope) is on_scope
+        assert bot.on_group_bot_permission_change(on_permission) is on_permission
+        assert bot.on_group_member_role_change(on_role) is on_role
         assert bot.on_group_message(on_any) is on_any
         assert bot.on_subscribe_message_status(on_subscribe) is on_subscribe
         assert bot._resolve_intents() == pyqbot.Intents.GROUP_AND_C2C_EVENT  # pyright: ignore[reportPrivateUsage]
@@ -630,6 +796,52 @@ async def test_group_messages_go_only_to_the_decorator_of_their_event_name() -> 
             await done.wait()
 
     assert sorted(seen) == [("any", "GroupMessage"), ("at", "GroupAtMessage")]
+
+
+async def test_group_bot_setting_events_reach_their_decorators() -> None:
+    seen: list[tuple[str, str]] = []
+    done = asyncio.Event()
+
+    def record(decorator: str, event: object) -> None:
+        seen.append((decorator, type(event).__name__))
+        if len(seen) == 4:
+            done.set()
+
+    async with pyqbot.Bot("app-id", "app-secret") as bot:
+
+        @bot.on_group_bot_proactive_msg_change
+        async def proactive(event: pyqbot.GroupBotProactiveMsgChange) -> None:
+            record("proactive", event)
+
+        @bot.on_group_bot_recv_scope_change
+        async def scope(event: pyqbot.GroupBotRecvScopeChange) -> None:
+            record("scope", event)
+
+        @bot.on_group_bot_permission_change
+        async def permission(event: pyqbot.GroupBotPermissionChange) -> None:
+            record("permission", event)
+
+        @bot.on_group_member_role_change
+        async def role(event: pyqbot.GroupMemberRoleChange) -> None:
+            record("role", event)
+
+        dispatcher = bot._dispatcher  # pyright: ignore[reportPrivateUsage]  代替 Bot.start()
+        for name, data in [
+            ("GROUP_BOT_PROACTIVE_MSG_CHANGE", PROACTIVE_CHANGE),
+            ("GROUP_BOT_RECV_SCOPE_CHANGE", RECV_SCOPE_CHANGE),
+            ("GROUP_BOT_PERMISSION_CHANGE", PERMISSION_CHANGE),
+            ("GROUP_MEMBER_ROLE_CHANGE", ROLE_CHANGE),
+        ]:
+            dispatcher.dispatch(dispatch_of(name, data), bot)
+        async with asyncio.timeout(HANG_GUARD):
+            await done.wait()
+
+    assert sorted(seen) == [
+        ("permission", "GroupBotPermissionChange"),
+        ("proactive", "GroupBotProactiveMsgChange"),
+        ("role", "GroupMemberRoleChange"),
+        ("scope", "GroupBotRecvScopeChange"),
+    ]
 
 
 async def test_dispatched_friend_add_replies_with_the_outer_payload_id() -> None:

@@ -1,4 +1,4 @@
-"""单聊与群聊的通知类事件：好友增删、主动消息开关、机器人进出群、群成员变动、入群申请、订阅消息授权。
+"""单聊与群聊的通知类事件：好友、主动消息开关、机器人进出群及其设置与权限、群成员、入群申请、订阅消息。
 
 官方文档在 `autogen/event/` 下，文件名即事件名的小写。整数秒的 `timestamp` 保持 `int`，理由见 `docs/design.md`「事件」。
 """
@@ -10,7 +10,7 @@ import msgspec
 from .._gateway.intents import Intents
 from .._model import Model, OpenIntEnum, OpenStrEnum
 from .event import C2CReplyTarget, Event, GroupReplyTarget
-from .message import C2CMessage, GroupMessage, SentMessage
+from .message import C2CMessage, GroupMemberRole, GroupMessage, SentMessage
 from .send import Card, Keyboard, Markdown, Media
 
 # ---- 单聊 ----
@@ -249,6 +249,148 @@ class GroupMsgReceive(_GroupReplyNotice):
 
     event_name = "GROUP_MSG_RECEIVE"
     intent = Intents.GROUP_AND_C2C_EVENT
+
+
+# ---- 群：机器人的接收范围、主动消息与管理员权限 ----
+
+
+class RecvMsgSetting(OpenStrEnum):
+    """机器人在群里接收哪些消息（`GroupBotState.recv_msg_setting` 等）。
+
+    Attributes:
+        ALL: 全部消息。
+        ONLY_MENTION: 只有 @ 机器人的消息。
+        MENTION_AND_CONTEXT: @ 机器人的消息及其上下文。
+    """
+
+    ALL = "all"
+    ONLY_MENTION = "only_mention"
+    MENTION_AND_CONTEXT = "mention_and_context"
+
+
+class AdminPermission(OpenStrEnum):
+    """机器人当群管理员时的一项权限。
+
+    Attributes:
+        REMOVE_MEMBER: 移出群成员。
+        RECALL_OTHERS_MESSAGE: 撤回其他成员的消息。
+        AT_ALL_MEMBERS: @全体成员。
+    """
+
+    REMOVE_MEMBER = "remove_member"
+    RECALL_OTHERS_MESSAGE = "recall_others_message"
+    AT_ALL_MEMBERS = "at_all_members"
+
+
+class AdminPermissionStatus(Model):
+    """一项管理员权限是否经群主授权给了机器人。
+
+    Attributes:
+        permission: 哪一项权限。
+        group_authorized: 群主是否授权机器人使用它。
+    """
+
+    permission: AdminPermission
+    group_authorized: bool | None = None
+
+
+class AdminPermissionChange(Model):
+    """一项管理员权限的变更。
+
+    Attributes:
+        permission: 哪一项权限。
+        enabled: 变更后是否开启。
+    """
+
+    permission: AdminPermission
+    enabled: bool | None = None
+
+
+class _GroupBotNotice(_GroupNotice):
+    bot_openid: str | None = None
+
+
+class GroupBotProactiveMsgChange(_GroupBotNotice):
+    """群主或管理员打开或关闭了机器人在群里的主动消息，对应事件 `GROUP_BOT_PROACTIVE_MSG_CHANGE`。
+
+    文档没说它与 `GROUP_MSG_RECEIVE` / `GROUP_MSG_REJECT` 是否都会推送（`docs/errata.md`）。
+
+    Attributes:
+        group_openid: 群的 openid。
+        allow_proactive_msg: 变更后是否允许主动消息。
+        previous_allow_proactive_msg: 变更前是否允许。
+        op_member_openid: 操作的成员。
+        bot_openid: 机器人的 openid。
+        timestamp: 变更时间，Unix 秒。
+    """
+
+    event_name = "GROUP_BOT_PROACTIVE_MSG_CHANGE"
+    intent = Intents.GROUP_AND_C2C_EVENT
+
+    allow_proactive_msg: bool
+    previous_allow_proactive_msg: bool | None = None
+
+
+class GroupBotRecvScopeChange(_GroupBotNotice):
+    """机器人在群里接收哪些消息的设置变了，对应事件 `GROUP_BOT_RECV_SCOPE_CHANGE`。
+
+    改为 `ALL` 之后，@机器人 的消息也只推 `GROUP_MESSAGE_CREATE`（见 `GroupMessage`）。
+
+    Attributes:
+        group_openid: 群的 openid。
+        recv_msg_setting: 变更后的设置。
+        previous_recv_msg_setting: 变更前的设置。
+        op_member_openid: 操作的成员。
+        bot_openid: 机器人的 openid。
+        timestamp: 变更时间，Unix 秒。
+    """
+
+    event_name = "GROUP_BOT_RECV_SCOPE_CHANGE"
+    intent = Intents.GROUP_AND_C2C_EVENT
+
+    recv_msg_setting: RecvMsgSetting
+    previous_recv_msg_setting: RecvMsgSetting | None = None
+
+
+class GroupBotPermissionChange(_GroupBotNotice):
+    """群主或管理员修改了机器人的管理员权限，对应事件 `GROUP_BOT_PERMISSION_CHANGE`。
+
+    一次操作改的几项在同一个事件里。
+
+    Attributes:
+        group_openid: 群的 openid。
+        changes: 改了哪几项、改成了什么。
+        op_member_openid: 操作的成员。
+        bot_openid: 机器人的 openid。
+        timestamp: 变更时间，Unix 秒。
+    """
+
+    event_name = "GROUP_BOT_PERMISSION_CHANGE"
+    intent = Intents.GROUP_AND_C2C_EVENT
+
+    changes: tuple[AdminPermissionChange, ...]
+
+
+class GroupMemberRoleChange(_GroupNotice):
+    """群成员的角色变了，对应事件 `GROUP_MEMBER_ROLE_CHANGE`；文档说只在机器人被设为或取消管理员时推送。
+
+    Attributes:
+        group_openid: 群的 openid。
+        member_openid: 角色变了的成员，即机器人自己。
+        member_role: 变更后的角色。
+        previous_member_role: 变更前的角色。
+        admin_permissions: 被设为管理员时，各项管理员权限是否经群主授权；平台没查到时为空。
+        op_member_openid: 操作的成员。
+        timestamp: 变更时间，Unix 秒。
+    """
+
+    event_name = "GROUP_MEMBER_ROLE_CHANGE"
+    intent = Intents.GROUP_AND_C2C_EVENT
+
+    member_openid: str
+    member_role: GroupMemberRole
+    previous_member_role: GroupMemberRole | None = None
+    admin_permissions: tuple[AdminPermissionStatus, ...] = ()
 
 
 # ---- 群成员 ----

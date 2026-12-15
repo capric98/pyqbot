@@ -9,7 +9,7 @@ import msgspec
 
 from .._model import Model, OpenStrEnum, outcome_ids
 from .message import GroupMemberRole
-from .notice import GroupJoinRequestInfo
+from .notice import AdminPermissionStatus, GroupJoinRequestInfo, RecvMsgSetting
 
 # ---- 群信息与机器人状态 ----
 
@@ -34,20 +34,6 @@ class GroupInfo(Model):
     group_member_num: int | None = None
 
 
-class RecvMsgSetting(OpenStrEnum):
-    """机器人在群里接收哪些消息（`GroupBotState.recv_msg_setting`）。
-
-    Attributes:
-        ALL: 全部消息。
-        ONLY_MENTION: 只有 @ 机器人的消息。
-        MENTION_AND_CONTEXT: @ 机器人的消息及其上下文。
-    """
-
-    ALL = "all"
-    ONLY_MENTION = "only_mention"
-    MENTION_AND_CONTEXT = "mention_and_context"
-
-
 class GroupBotState(Model):
     """机器人在群里的状态。
 
@@ -57,6 +43,8 @@ class GroupBotState(Model):
         allow_proactive_msg: 是否接收主动推送。
         recv_msg_setting: 接收哪些消息。
         member_role: 机器人的群内角色；禁言、入群审批等接口要求是管理员。
+        admin_permissions: 移出成员、撤回他人消息、@全体成员这几项管理员权限，各自是否经群主授权；
+            文档说固定 3 项。
     """
 
     member_openid: str | None = None
@@ -64,6 +52,7 @@ class GroupBotState(Model):
     allow_proactive_msg: bool | None = None
     recv_msg_setting: RecvMsgSetting | None = None
     member_role: GroupMemberRole | None = None
+    admin_permissions: tuple[AdminPermissionStatus, ...] = ()
 
 
 # ---- 群公告 ----
